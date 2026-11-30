@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const version = "0.6.0"
+const version = "0.6.1"
 const releaseRepo = "zackadoorie-cpu/jacks-camera-vault"
 const releasesURL = "https://github.com/" + releaseRepo + "/releases"
 
@@ -85,7 +85,7 @@ func checkRelease(ctx context.Context, client *http.Client, endpoint string) upd
 	s.Available = newer(s.Latest, version)
 	s.Message = "You are up to date"
 	if s.Available {
-		s.Message = "New version available; download manually from GitHub Releases and verify its checksum"
+		s.Message = "New stable version available. Download and launch it after stopping recording."
 	}
 	return s
 }
