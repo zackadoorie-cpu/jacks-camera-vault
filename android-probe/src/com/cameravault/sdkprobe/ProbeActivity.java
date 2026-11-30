@@ -6,6 +6,10 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.widget.*;
 import java.io.*;
+import java.net.URL;
+import java.net.URLEncoder;
+import javax.net.ssl.HttpsURLConnection;
+import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -34,7 +38,7 @@ public final class ProbeActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(24,24,24,24);
         TextView intro = new TextView(this);
-        intro.setText("Camera Vault — camera setup\n\nThe SDK starts automatically. To connect your camera, use the device ID shown on its label or in Vue990 device details. No need to know its IP or server settings. If you do not know the camera login, leave both login fields blank; the connection test will not attempt authentication.");
+        intro.setText("Camera Vault — camera setup\n\nThe SDK starts automatically. To connect your camera, use the device ID shown on its label or in Vue990 device details. Connect Camera looks up the device ID using the vendor's HTTPS service (vuid.eye4.cn). No need to know its IP or server settings. If you do not know the camera login, leave both login fields blank; the connection test will not attempt authentication.");
         layout.addView(intro);
         uid=field(layout,"Camera device ID",false);
         username=field(layout,"Camera username (if known)",false);
@@ -53,7 +57,7 @@ public final class ProbeActivity extends Activity {
             final String id=uid.getText().toString().trim(), vid=vuid.getText().toString().trim(),
                 srv=server.getText().toString().trim(), param=extra.getText().toString().trim(),
                 user=username.getText().toString(), pass=password.getText().toString();
-            if(id.isEmpty() || (user.isEmpty() && !pass.isEmpty()) || id.length()>128 || vid.length()>128 || srv.length()>4096 || param.length()>4096 || user.length()>128 || pass.length()>256) {
+            if(!id.matches("[A-Za-z0-9_-]{5,128}") || (user.isEmpty() && !pass.isEmpty()) || id.length()>128 || vid.length()>128 || srv.length()>4096 || param.length()>4096 || user.length()>128 || pass.length()>256) {
                 result.setText("Enter your camera device ID. If you enter a password, also enter its username.");return;
             }
             if(!user.isEmpty() && pass.isEmpty()) {new android.app.AlertDialog.Builder(this).setTitle("Blank camera password").setMessage("Only continue if you know that this camera is configured with an empty password. Otherwise enter the correct password or leave both login fields blank.").setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->begin(id,vid,srv,param,user,pass)).show();return;}
@@ -97,23 +101,25 @@ public final class ProbeActivity extends Activity {
             loadSdk();
             if(cancelled.get())return;
             state=-99;callbacks=0;released=false;
-            long p=JNIApi.create(id,null);
+            append("Resolving camera ID through the vendor…");
+            String resolved=resolveUid(id);
+            append("Vendor lookup returned a transport UID.");
+            if(cancelled.get())return;
+            long p=JNIApi.create(resolved,null);
             if(p==0)throw new IOException("SDK client creation returned zero");
             handle=p;
             append("SDK client created.");
-            if(!vid.isEmpty()) {
-                boolean bound=JNIApi.clientSetVuid(p,vid);
-                append("VUID binding: "+bound);
-                if(!bound)return;
-            }
+            boolean bound=JNIApi.clientSetVuid(p,vid.isEmpty()?id:vid);
+            append("VUID binding: "+bound);
+            if(!bound)return;
             if(cancelled.get())return;
             // Type 126 is the control-session connection type in the related SDK.
             // Exact server and final parameter may vary with the device firmware.
-            int code=JNIApi.connect(p,126,srv,0,param);
+            int code=JNIApi.connect(p,126,srv.isEmpty()?null:srv,0,param.isEmpty()?null:param);
             append("Control connect result: "+code);
             for(int i=0;i<50 && code!=3 && state!=3 && !cancelled.get() && !released;i++)Thread.sleep(300);
-            append("Last reported state: "+state);
-            if(cancelled.get()||released)return;
+            append("Last reported state: "+(state==-99?"no callback":Integer.toString(state)));
+            if(cancelled.get()||released){append("Session ended before authentication.");return;}
             if(code!=3 && state!=3) {append("Expected connected state 3 not reached. No login attempted; vendor configuration may be required.");return;}
             if(user.isEmpty()){append("Control connection reached expected state. No credentials provided; login and video not attempted.");return;}
             boolean submitted=JNIApi.login(p,user,pass);
@@ -125,7 +131,7 @@ public final class ProbeActivity extends Activity {
             } else append("Login request was not accepted by the SDK.");
         } catch(Throwable e) {
             // Do not print exception messages from native code: they could include connection secrets.
-            append("Test stopped: "+e.getClass().getSimpleName());
+            append("Test stopped: "+(e instanceof LookupException?e.getMessage():e.getClass().getSimpleName()));
         } finally {
             long p=handle;handle=0;
             if(p!=0&&!released) {
@@ -135,6 +141,33 @@ public final class ProbeActivity extends Activity {
             append("Session test ended. No video requested. Restart this companion before another test.");
             // A fresh process avoids reusing callbacks or a vendor session after failure.
         }
+    }
+    private static final class LookupException extends IOException {
+        LookupException(String message){super(message);}
+    }
+    private static String resolveUid(String id) throws Exception {
+        URL url=new URL("https://vuid.eye4.cn?vuid="+URLEncoder.encode(id,"UTF-8"));
+        HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(6000);c.setReadTimeout(6000);
+        c.setRequestProperty("Accept","application/json");
+        try{
+            int status=c.getResponseCode();
+            if(status!=200)throw new LookupException("Vendor lookup returned HTTP "+status+".");
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            try(InputStream in=c.getInputStream()){
+                byte[] buf=new byte[4096];int n;
+                while((n=in.read(buf))!=-1){
+                    if(out.size()+n>65536)throw new LookupException("Vendor lookup response too large.");
+                    out.write(buf,0,n);
+                }
+            }
+            String uid;
+            try{uid=new JSONObject(out.toString("UTF-8")).optString("uid","").trim();}
+            catch(Exception e){throw new LookupException("Vendor returned an unexpected response.");}
+            if(!uid.matches("[A-Za-z0-9_-]{6,128}"))throw new LookupException("Vendor did not return a valid transport UID.");
+            return uid;
+        }finally{c.disconnect();}
     }
     @Override protected void onDestroy(){cancelled.set(true);super.onDestroy();}
     private static File copyLibrary(ApplicationInfo app, File dir, String name) throws IOException {
