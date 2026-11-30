@@ -1,4 +1,4 @@
-name: Android SDK compatibility probe
+name: Android SDK session test
 on:
   pull_request:
     paths:
@@ -27,5 +27,5 @@ jobs:
         run: bash android-probe/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: camera-vault-sdk-probe
-          path: android-probe/build/CameraVault-SDK-Probe.apk
+          name: camera-vault-session-test
+          path: android-probe/build/CameraVault-Session-Test.apk
