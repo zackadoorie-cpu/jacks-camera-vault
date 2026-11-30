@@ -1,0 +1,26 @@
+name: Android SDK compatibility probe
+on:
+  pull_request:
+    paths:
+      - 'android-probe/**'
+      - '.github/workflows/android-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools
+        run: sdkmanager --install 'platforms;android-34' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+      - name: Build and verify ARM64 test APK
+        run: bash android-probe/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: camera-vault-sdk-probe
+          path: android-probe/build/CameraVault-SDK-Probe.apk

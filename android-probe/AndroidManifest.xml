@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.cameravault.sdkprobe">
+    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
+    <queries><package android:name="com.langxing.zhilianjiumu" /></queries>
+    <application android:label="Camera Vault SDK Probe" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".ProbeActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+    </application>
+</manifest>
