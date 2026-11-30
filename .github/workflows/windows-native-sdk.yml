@@ -1,0 +1,21 @@
+name: Native Windows SDK prerequisites
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-native-sdk.yml'
+      - 'tools/inspect_native_sdk.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect public vendor SDK without running vendor code
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location --max-redirs 4 --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 90 --max-filesize 209715200 'https://doraemon.camera666.com/IPCamSDK.zip' --output "$RUNNER_TEMP/native-sdk.zip"
+          python3 tools/inspect_native_sdk.py "$RUNNER_TEMP/native-sdk.zip"
