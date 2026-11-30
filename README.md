@@ -1,10 +1,10 @@
 # Jack's Camera Vault
 
-Windows camera viewer and local recorder. Current baseline: v0.6.1.
+Windows camera viewer and local recorder. Current baseline: v0.6.2.
 
 - LDPlayer bridge: existing Vue990 playback, local AVI recording, clip rotation and storage limits.
 - Direct HTTP/JPEG mode: experimental; not verified on the X5.
-- Independent P2P and headless Android SDK support are not implemented yet.
+- Original-frame mode (option 3): uses Wireshark/Npcap on the Windows hotspot to decode JPEG frames from your own authorized active Vue990 session. No emulator screenshots. Offline decoder validated against X5 TCP and UDP captures; live capture integration is untested. Requires the vendor session to remain active. Independent P2P authentication is not implemented.
 
 See README.txt for usage and limitations. Builds use Go 1.23; run `go test -race ./...` and `go vet ./...`.
 

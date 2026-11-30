@@ -12,3 +12,6 @@ Repository setup: create an empty dedicated GitHub repository, extract the sourc
 
 Build: Go 1.23, no external modules. go test -race ./...; go vet ./...; GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" .
 Unsigned EXE. Local tests use simulated ADB input; physical runtime verification is pending.
+
+
+v0.6.2 original-frame mode: choose 3, confirm your own private camera IP, type YES. Requires Wireshark/Npcap and Windows mobile hotspot at 192.168.137.1. Open an authorized live camera session in Vue990 on a device using that hotspot. Only original JPEG frames from the specified source IP are decoded; no packet file saved, no login commands or authentication bypass. No audio. Windows live capture unverified. Exit the launcher to stop capture. If mode 3 fails, mode 2 remains available.

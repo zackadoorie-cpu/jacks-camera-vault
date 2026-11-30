@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,6 +34,7 @@ const maxPNG = 32 << 20
 type bridge struct {
 	adb         string
 	native      *nativeConfig
+	packet      *packetLive
 	rec         recorder
 	mu          sync.Mutex
 	updateMu    sync.Mutex
@@ -113,6 +115,7 @@ func (b *bridge) frame(ctx context.Context) ([]byte, error) {
 	defer b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
+	if b.packet != nil { return b.packet.frame() }
 	if b.native != nil {
 		return fetchNative(ctx, *b.native, nativeClient())
 	}
@@ -254,7 +257,7 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 		w.Write(data)
 	case root + "status":
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"adbFound": b.adb != "", "serial": serial, "direct": b.native != nil})
+		json.NewEncoder(w).Encode(map[string]any{"adbFound": b.adb != "", "serial": serial, "direct": b.native != nil, "packet": b.packet != nil})
 	case root + "native/probe":
 		if b.native == nil || r.Header.Get("X-Camera-Vault") != "capture" {
 			http.Error(w, "Forbidden", 403)
@@ -310,11 +313,12 @@ func main() {
 	fmt.Println("Jack's Camera Vault v" + version)
 	fmt.Println("1. Direct local camera test (no LDPlayer; experimental)")
 	fmt.Println("2. LDPlayer bridge (recommended for X5)")
+	fmt.Println("3. Original camera frames from an active authorized session (Wireshark/Npcap)")
 	fmt.Print("Choose [2]: ")
 	choice, _ := input.ReadString('\n')
 	choice = strings.TrimSpace(choice)
-	if choice != "" && choice != "1" && choice != "2" {
-		fmt.Println("Invalid option. Restart and choose 1 or 2.")
+	if choice != "" && choice != "1" && choice != "2" && choice != "3" {
+		fmt.Println("Invalid option. Restart and choose 1, 2 or 3.")
 		return
 	}
 	var key [24]byte
@@ -330,9 +334,26 @@ func main() {
 		c := defaultNative()
 		b.native = &c
 	}
+	if choice == "3" {
+		fmt.Print("Your own camera IPv4 address [192.168.137.115]: ")
+		ipText, _ := input.ReadString('\n')
+		ipText = strings.TrimSpace(ipText)
+		if ipText == "" { ipText = "192.168.137.115" }
+		ip, err := netip.ParseAddr(ipText)
+		if err != nil || !ip.Is4() || !ip.IsPrivate() { fmt.Println("Invalid private camera IP."); return }
+		fmt.Printf("Capture only your authorized camera's active stream from %s? Type YES: ",ip)
+		agree,_:=input.ReadString('\n')
+		if strings.TrimSpace(agree)!="YES" {return}
+		s,err:=openPacketLive(ip)
+		if err!=nil {fmt.Println(err);fmt.Println("Press Enter to exit.");input.ReadString('\n');return}
+		b.packet=s
+		defer s.close()
+	}
 	url := "http://" + b.host + "/" + b.token + "/"
 	srv := &http.Server{Handler: http.HandlerFunc(b.handler), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 110 * time.Second, IdleTimeout: 20 * time.Second}
-	if b.native != nil {
+	if b.packet != nil {
+		fmt.Println("Original-frame mode: open Vue990 live view on a device using this PC's hotspot. No screen capture. Active vendor session still required.")
+	} else if b.native != nil {
 		fmt.Println("Direct local JPEG mode: LDPlayer and Vue990 not used. X5 compatibility unverified.")
 	} else {
 		fmt.Println("Bridge mode: requires Vue990 open in LDPlayer.")
