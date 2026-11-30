@@ -7,7 +7,7 @@ jar="$sdk/platforms/android-34/android.jar"
 clang="$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
 rm -rf build
 mkdir -p build/classes build/dex build/stage/lib/arm64-v8a
-javac -source 8 -target 8 -bootclasspath "$jar" -d build/classes src/com/cameravault/sdkprobe/ProbeActivity.java
+javac --release 8 -classpath "$jar" -d build/classes src/com/cameravault/sdkprobe/ProbeActivity.java
 jar cf build/classes.jar -C build/classes .
 "$bt/d8" --lib "$jar" --min-api 23 --output build/dex build/classes.jar
 "$clang" -Wall -Wextra -Werror -fPIC -shared -Wl,-z,max-page-size=16384 -o build/stage/lib/arm64-v8a/libcameravault_probe.so probe.c -ldl
