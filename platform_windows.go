@@ -9,6 +9,13 @@ import (
 	"syscall"
 )
 
+func launchUpdate(path string) error {
+	c := exec.Command(path)
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000010}
+	if err := c.Start(); err != nil { return err }
+	_ = c.Process.Release()
+	return nil
+}
 func hide(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 }

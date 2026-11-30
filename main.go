@@ -35,6 +35,8 @@ type bridge struct {
 	native      *nativeConfig
 	rec         recorder
 	mu          sync.Mutex
+	updateMu    sync.Mutex
+	shutdown    chan struct{}
 	host, token string
 	run         func(context.Context, ...string) ([]byte, error)
 }
@@ -177,7 +179,52 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"ok":true}`))
 			return
+		case root + "update/install":
+			if !b.updateMu.TryLock() {
+				http.Error(w, "Another recording or update operation is running", 409)
+				return
+			}
+			defer b.updateMu.Unlock()
+			if b.rec.snapshot().Active {
+				http.Error(w, "Stop and save recording before installing an update", 409)
+				return
+			}
+			if b.shutdown == nil {
+				http.Error(w, "Updater unavailable", 503)
+				return
+			}
+			select {
+			case <-b.shutdown:
+				http.Error(w, "Update already launched", 409)
+				return
+			default:
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+			defer cancel()
+			tag, e := installLatest(ctx)
+			if e != nil {
+				http.Error(w, e.Error(), 502)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]string{"message": "Verified v"+tag+" launched. Close this old dashboard."})
+			if fl, ok := w.(http.Flusher); ok { fl.Flush() }
+			close(b.shutdown)
+			return
 		case root + "record/start":
+			if !b.updateMu.TryLock() {
+				http.Error(w, "An update is running; recording not started", 409)
+				return
+			}
+			defer b.updateMu.Unlock()
+			if b.shutdown != nil {
+				select {
+				case <-b.shutdown:
+					http.Error(w, "Update already launched", 409)
+					return
+				default:
+				}
+			}
 			var req struct {
 				Crop     crop
 				Interval int
@@ -260,10 +307,10 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 }
 func main() {
 	input := bufio.NewReader(os.Stdin)
-	fmt.Println("Jack's Camera Vault v0.6.0")
+	fmt.Println("Jack's Camera Vault v" + version)
 	fmt.Println("1. Direct local camera test (no LDPlayer; experimental)")
-	fmt.Println("2. LDPlayer bridge (existing working mode)")
-	fmt.Print("Choose [1]: ")
+	fmt.Println("2. LDPlayer bridge (recommended for X5)")
+	fmt.Print("Choose [2]: ")
 	choice, _ := input.ReadString('\n')
 	choice = strings.TrimSpace(choice)
 	if choice != "" && choice != "1" && choice != "2" {
@@ -278,13 +325,13 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	b := &bridge{adb: findADB(), host: l.Addr().String(), token: hex.EncodeToString(key[:])}
-	if choice != "2" {
+	b := &bridge{adb: findADB(), host: l.Addr().String(), token: hex.EncodeToString(key[:]), shutdown: make(chan struct{})}
+	if choice == "1" {
 		c := defaultNative()
 		b.native = &c
 	}
 	url := "http://" + b.host + "/" + b.token + "/"
-	srv := &http.Server{Handler: http.HandlerFunc(b.handler), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: 20 * time.Second}
+	srv := &http.Server{Handler: http.HandlerFunc(b.handler), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 110 * time.Second, IdleTimeout: 20 * time.Second}
 	if b.native != nil {
 		fmt.Println("Direct local JPEG mode: LDPlayer and Vue990 not used. X5 compatibility unverified.")
 	} else {
@@ -305,7 +352,12 @@ func main() {
 	if e := openDashboard(url); e != nil {
 		fmt.Println("Open the dashboard URL in your browser:", e)
 	}
-	input.ReadString('\n')
+	quit := make(chan struct{})
+	go func() { input.ReadString('\n'); close(quit) }()
+	select {
+	case <-quit:
+	case <-b.shutdown:
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	srv.Shutdown(ctx)
