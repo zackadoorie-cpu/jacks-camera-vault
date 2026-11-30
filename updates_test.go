@@ -11,7 +11,7 @@ func TestNewer(t *testing.T) {
 	for _, c := range []struct {
 		v    string
 		want bool
-	}{{"v0.6.2", true}, {"v0.6.1", false}, {"0.10.0", true}, {"0.5.0", false}, {"0.4.9", false}, {"0.6.0-beta", false}} {
+	}{{"v0.6.3", true}, {"v0.6.2", false}, {"v0.6.1", false}, {"0.10.0", true}, {"0.5.0", false}, {"0.4.9", false}, {"0.6.0-beta", false}} {
 		if newer(c.v, version) != c.want {
 			t.Fatal(c)
 		}

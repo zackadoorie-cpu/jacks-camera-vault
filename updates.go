@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const version = "0.6.1"
+const version = "0.6.2"
 const releaseRepo = "zackadoorie-cpu/jacks-camera-vault"
 const releasesURL = "https://github.com/" + releaseRepo + "/releases"
 
