@@ -16,6 +16,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+          accept-android-sdk-licenses: true
       - name: Install Android build tools
         run: sdkmanager --install 'platforms;android-34' 'build-tools;35.0.0' 'ndk;27.2.12479018'
       - name: Build and verify ARM64 test APK
