@@ -1,0 +1,9 @@
+*.exe
+*.avi
+*.part
+*.png
+*.pcapng
+*.etl
+*.apk
+*.log
+.env

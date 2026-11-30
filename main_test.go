@@ -1,0 +1,55 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/png"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestForeground(t *testing.T) {
+	for _, s := range []string{"mCurrentFocus=Window{9 u0 com.langxing.zhilianjiumu/.Main}", "topResumedActivity=ActivityRecord{1 com.langxing.zhilianjiumu/.Main}"} {
+		if !foreground(s) {
+			t.Fatal(s)
+		}
+	}
+	if foreground("background com.langxing.zhilianjiumu/.Main") {
+		t.Fatal("background accepted")
+	}
+}
+func TestFrame(t *testing.T) {
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 16, 16)))
+	b := bridge{run: func(_ context.Context, a ...string) ([]byte, error) {
+		if strings.Contains(strings.Join(a, " "), "screencap") {
+			return buf.Bytes(), nil
+		}
+		return []byte("mCurrentFocus=com.langxing.zhilianjiumu/.Main"), nil
+	}}
+	if d, e := b.frame(context.Background()); e != nil || !bytes.Equal(d, buf.Bytes()) {
+		t.Fatal(e)
+	}
+	b.run = func(_ context.Context, a ...string) ([]byte, error) {
+		return []byte("mCurrentFocus=other.app/.Main"), nil
+	}
+	if _, e := b.frame(context.Background()); e == nil {
+		t.Fatal("other app allowed")
+	}
+}
+func TestRoute(t *testing.T) {
+	b := bridge{host: "127.0.0.1:1234", token: "secret"}
+	for _, tt := range []struct {
+		url  string
+		want int
+	}{{"http://127.0.0.1:1234/secret/", 200}, {"http://127.0.0.1:1234/secret/status", 200}, {"http://127.0.0.1:1234/secret/frame", 403}, {"http://127.0.0.1:1234/wrong/", 404}, {"http://evil.example/secret/", 403}} {
+		r := httptest.NewRequest("GET", tt.url, nil)
+		w := httptest.NewRecorder()
+		b.handler(w, r)
+		if w.Code != tt.want {
+			t.Errorf("%s got %d want %d", tt.url, w.Code, tt.want)
+		}
+	}
+}
