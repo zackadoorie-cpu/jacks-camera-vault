@@ -5,6 +5,7 @@ import pathlib
 import re
 import sys
 import zipfile
+import xml.etree.ElementTree as ET
 
 MAX = 200 * 1024 * 1024
 EXT = {".pdf", ".doc", ".docx", ".md", ".txt", ".h", ".hpp", ".dll", ".lib", ".html", ".js", ".vue", ".exe", ".chm", ".zip", ".ts"}
@@ -25,6 +26,24 @@ def inspect(z, depth=0):
             data=z.read(e).decode("utf-8",errors="replace")
             names=sorted(set(m.group(0).rstrip("( ").strip() for m in API.finditer(data)))
             if names: print("  "*depth+"API identifiers:",repr(names[:100]))
+            if p.name in {"wsSocket.js","device.js","demo_RealTime.html","demo.html"}:
+                # Print interface shapes only; do not emit literal argument values or samples.
+                for m in re.finditer(r"(?:\b(?:function\s+)?(?:[A-Za-z_$][\w$]*\.)?)(InitSocket|Login|connectDev|disconnectDev|_connectDev|addDevice|startLiveStream|player|Device)\s*\(([^()\n]{0,250})\)",data):
+                    args=m.group(2)
+                    args=re.sub(r"(['\"])(?:\\.|(?!\1).)*\1","<literal>",args)
+                    args=re.sub(r"\b\d+\b","<number>",args)
+                    if re.fullmatch(r"[\w.$,\s<>\[\]{}:=?&|!+-]*",args):
+                        print("  "*depth+"Interface:",repr(m.group(1)+"("+args+")"))
+        elif suffix==".docx" and e.file_size<=2*1024*1024:
+            with zipfile.ZipFile(io.BytesIO(z.read(e))) as doc:
+                xml=doc.read("word/document.xml")
+                root=ET.fromstring(xml)
+                ns={"w":"http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                lines=["".join(n.text or "" for n in p.findall(".//w:t",ns)) for p in root.findall(".//w:p",ns)]
+                # Report method names and non-secret parameter labels, not example credentials.
+                for line in lines:
+                    if re.search(r"InitSocket|connectDev|disconnectDev|startLiveStream|WebSocket",line,re.I):
+                        print("  "*depth+"Documentation API names:",repr(sorted(set(re.findall(r"\b(?:InitSocket|connectDev|disconnectDev|startLiveStream|WebSocket)\b",line,re.I)))))
 def main():
     path=pathlib.Path(sys.argv[1])
     if path.stat().st_size>MAX: raise ValueError("Archive exceeds size limit")
