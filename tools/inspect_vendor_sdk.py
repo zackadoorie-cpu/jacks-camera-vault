@@ -27,6 +27,19 @@ def inspect(z, depth=0):
             names=sorted(set(m.group(0).rstrip("( ").strip() for m in API.finditer(data)))
             if names: print("  "*depth+"API identifiers:",repr(names[:100]))
             if p.name in {"wsSocket.js","device.js","demo_RealTime.html","demo.html"}:
+                print("  "*depth+"Socket transport:", repr(sorted(set(re.findall(r"\b(?:WebSocket|RTCPeerConnection|MediaSource|RTSP|wss?://|https?://|localhost|127\.0\.0\.1)\b",data)))))
+                for obj in ("userInfo","dev","device","options","config"):
+                    props=sorted(set(re.findall(r"\b"+obj+r"\.([A-Za-z_$][\w$]*)",data)))
+                    if props: print("  "*depth+"Fields of "+obj+":",repr(props))
+                for m in re.finditer(r"\bnew\s+WebSocket\s*\(([^()\n]{0,150})\)",data):
+                    arg=m.group(1)
+                    # Show fixed host only when it is loopback; redact other literal values.
+                    arg=re.sub(r"(['\"])(?:\\.|(?!\1).)*\1",lambda x:x.group(0) if re.fullmatch(r"['\"]wss?://(?:localhost|127\.0\.0\.1)(?::[0-9]+)?/?['\"]",x.group(0)) else "<literal>",arg)
+                    print("  "*depth+"Socket constructor:",repr(arg))
+                for m in re.finditer(r"<(?:input|video|canvas)\b[^>]{0,250}>",data,re.I):
+                    ids=re.findall(r"\b(?:id|name)\s*=\s*['\"]([\w-]+)['\"]",m.group(0))
+                    if ids: print("  "*depth+"UI field identifiers:",repr(ids))
+
                 # Print interface shapes only; do not emit literal argument values or samples.
                 for m in re.finditer(r"(?:\b(?:function\s+)?(?:[A-Za-z_$][\w$]*\.)?)(InitSocket|Login|connectDev|disconnectDev|_connectDev|addDevice|startLiveStream|player|Device)\s*\(([^()\n]{0,250})\)",data):
                     args=m.group(2)
