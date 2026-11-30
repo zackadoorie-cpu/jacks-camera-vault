@@ -1,8 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.cameravault.sessiontest" android:versionCode="2" android:versionName="0.7-session-test2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.cameravault.sessiontest3" android:versionCode="3" android:versionName="0.7-session-test3">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <queries><package android:name="com.langxing.zhilianjiumu" /></queries>
-    <application android:label="Camera Vault Session Test" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:label="Camera Vault Camera Setup" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="com.cameravault.sdkprobe.ProbeActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
