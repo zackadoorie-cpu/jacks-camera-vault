@@ -42,7 +42,9 @@ func TestAVI(t *testing.T) {
 	}
 }
 func TestRecorder(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	var p bytes.Buffer
 	png.Encode(&p, image.NewRGBA(image.Rect(0, 0, 64, 48)))
 	b := bridge{run: func(_ context.Context, args ...string) ([]byte, error) {
@@ -69,7 +71,9 @@ func TestRecorder(t *testing.T) {
 }
 
 func TestRotation(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	var p bytes.Buffer
 	png.Encode(&p, image.NewRGBA(image.Rect(0, 0, 64, 48)))
 	b := bridge{run: func(_ context.Context, args ...string) ([]byte, error) {
@@ -101,7 +105,9 @@ func TestRotation(t *testing.T) {
 	}
 }
 func TestStorageBudget(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	dir := filepath.Join(os.Getenv("HOME"), "Videos", "Camera Vault")
 	os.MkdirAll(dir, 0700)
 	p := filepath.Join(dir, "CameraVault-existing.avi")
