@@ -1,0 +1,64 @@
+name: Offline X5 protocol audit preview
+on:
+  push:
+    branches: [research/vue990-protocol]
+    paths:
+      - '.github/workflows/audit-preview.yml'
+      - 'cmd/x5-protocol-audit/**'
+      - 'docs/x5-offline-audit.md'
+permissions:
+  contents: write
+jobs:
+  test-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+      - name: Verify source and tests
+        run: |
+          go test ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go vet ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build offline Windows analyzer
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED='0'
+          $env:GOARCH='amd64'
+          go build -trimpath -ldflags='-s -w' -o X5ProtocolAudit-v0.7.0-win-x64.exe ./cmd/x5-protocol-audit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash=(Get-FileHash X5ProtocolAudit-v0.7.0-win-x64.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  X5ProtocolAudit-v0.7.0-win-x64.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x5-protocol-audit-windows
+          path: |
+            X5ProtocolAudit-v0.7.0-win-x64.exe
+            SHA256SUMS.txt
+  publish:
+    needs: test-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: x5-protocol-audit-windows
+          path: release
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          test -f X5ProtocolAudit-v0.7.0-win-x64.exe
+          tag=v0.7.0-audit.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing research prerelease is preserved."
+            exit 0
+          fi
+          gh release create "$tag" X5ProtocolAudit-v0.7.0-win-x64.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "X5 offline relay-protocol diagnostic (v0.7.0 research)" \
+            --notes "Read-only Windows analyzer for an owner-supplied X5 pcapng capture. Counts VPTN discovery and TCP/1444 relay frames, including split TCP headers and retransmissions, without printing footage, credentials, IDs or packet payloads. No camera or vendor connection is made. Run: X5ProtocolAudit-v0.7.0-win-x64.exe -camera-ip 192.168.137.115 -capture X5-FullHandshake.pcapng. This is NOT a standalone live-video driver."
