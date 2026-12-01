@@ -1,0 +1,32 @@
+name: Publish independent LAN broadcast preview
+on:
+  push:
+    branches: [research/vue990-protocol]
+    paths: ['.github/workflows/publish-broadcast-preview.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release
+          github-token: ${{ github.token }}
+          run-id: 46690303820
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          test -f JacksCameraVault-v0.7.0-win-x64.exe
+          tag=v0.7.0-xqp-lan.2
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing prerelease preserved."
+            exit 0
+          fi
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target 5d986f33d20c5e3329253e4b129329b8f42b0554 --prerelease --latest=false --title "Camera Vault v0.7.0 LAN Preview 2 — broadcast discovery" --notes "Changes since preview 1: local UDP/32108 discovery now sends F130 by both unicast and directed broadcast on the exact private LAN interface containing the configured camera IP; authenticating commands are never broadcast and source IP is checked. Fixed a synthetic test regression and corrected APK protocol routing claims. Experimental local iLnk attempt only; the physical X5 may use a different cloud-only transport and has NOT been shown to stream independently. No Vue990, LDPlayer, ActiveX, or Wireshark used by option 4. Previous stable v0.6.2 unchanged."
