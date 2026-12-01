@@ -47,7 +47,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: x5-live-protocol-evidence-win-x64
+          name: x5-no-retry-windows-x64
           path: release
       - env:
           GH_TOKEN: ${{ github.token }}
