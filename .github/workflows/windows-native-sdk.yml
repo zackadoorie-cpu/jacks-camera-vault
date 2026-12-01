@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/windows-native-sdk.yml'
       - 'tools/inspect_native_sdk.py'
+      - 'tools/inspect_browser_runtime.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,3 +20,9 @@ jobs:
           set -euo pipefail
           curl --fail --show-error --silent --location --max-redirs 4 --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 90 --max-filesize 209715200 'https://doraemon.camera666.com/IPCamSDK.zip' --output "$RUNNER_TEMP/native-sdk.zip"
           python3 tools/inspect_native_sdk.py "$RUNNER_TEMP/native-sdk.zip"
+      - name: Locate documented browser SDK runtime and API
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location --max-redirs 4 --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 90 --max-filesize 209715200 'https://doraemon.camera666.com/H5_SDK_PC.zip' --output "$RUNNER_TEMP/browser-sdk.zip"
+          python3 tools/inspect_browser_runtime.py "$RUNNER_TEMP/browser-sdk.zip"
