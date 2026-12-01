@@ -6,6 +6,7 @@ import (
  "encoding/binary"
  "image"
  "image/jpeg"
+ "errors"
  "net"
  "testing"
  "time"
@@ -90,4 +91,10 @@ func TestXQPUDPTransportLocal(t *testing.T) {
  }
  cancel()
  select{case <-done:case <-time.After(time.Second):t.Fatal("socket did not close")}
+}
+
+func TestXQPDiscoveryTerminalNoRetry(t *testing.T){
+ if shouldRetryXQP(errXQPDiscoveryUnsupported){t.Fatal("repeating unsupported LAN discovery wastes user time")}
+ if !shouldRetryXQP(errors.New("temporary transport issue")){t.Fatal("temporary error should remain retryable")}
+ if shouldRetryXQP(nil){t.Fatal("successful transport should not be retried")}
 }
