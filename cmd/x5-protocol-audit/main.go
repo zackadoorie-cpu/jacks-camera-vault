@@ -102,7 +102,7 @@ func scanEthernet(s *Stats,p []byte,camera netip.Addr){
 func auditPCAPNG(r io.Reader,camera netip.Addr)(Stats,error){
     s:=Stats{ControlKinds:map[uint16]int{}}
     if !camera.Is4() {return s,errors.New("camera must be IPv4")}
-    order:=binary.LittleEndian
+    var order binary.ByteOrder = binary.LittleEndian
     seenSection:=false
     links:=[]uint16{}
     for{
