@@ -1,0 +1,64 @@
+name: Publish X5 no-retry research preview
+on:
+  push:
+    branches: [research/vue990-protocol]
+    paths:
+      - '.github/workflows/publish-no-retry-preview.yml'
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./...
+      - run: go vet ./...
+  windows-build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          $env:CGO_ENABLED='0'
+          $env:GOARCH='amd64'
+          $name='JacksCameraVault-v0.7.0-win-x64.exe'
+          go build -trimpath -ldflags='-s -w' -o $name .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x5-no-retry-windows-x64
+          path: |
+            JacksCameraVault-v0.7.0-win-x64.exe
+            SHA256SUMS.txt
+  publish:
+    needs: windows-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: x5-live-protocol-evidence-win-x64
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          tag=v0.7.0-evidence.2
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing immutable research prerelease preserved."
+            exit 0
+          fi
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — X5 iLnk fail-fast preview" --notes "Research-only preview. Option 4 now stops immediately after one unsuccessful local iLnk UDP/32108 discovery attempt instead of silently retrying the unsupported protocol. Neither UDP discovery nor camera login succeeded on the physical X5; the password was never tested. Option 3 remains original frames + passive protocol evidence from an authorized Vue990 session; standalone cloud authentication is NOT available. Stable v0.6.2 unchanged."
