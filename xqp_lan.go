@@ -10,7 +10,6 @@ import (
  "context"
  "encoding/binary"
  "errors"
- "fmt"
  "image/jpeg"
  "image/png"
  "net"
@@ -167,7 +166,9 @@ func(s *xqpSource) connectOnce(ctx context.Context,c xqpConfig)error{
  conn,e:=net.ListenUDP("udp4",&net.UDPAddr{IP:net.IPv4zero})
  if e!=nil{return errors.New("Cannot open camera LAN connection")}
  defer conn.Close()
- go func(){<-ctx.Done();conn.Close()}()
+ stopWait:=make(chan struct{})
+ go func(){select{case <-ctx.Done():conn.Close();case <-stopWait:}}()
+ defer close(stopWait)
  write:=func(buf []byte)error{_,e:=conn.WriteToUDP(buf,remote);return e}
  buf:=make([]byte,65535)
  var punch [20]byte
