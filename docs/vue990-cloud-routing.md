@@ -26,3 +26,13 @@ Option 3 already uses an authorized Vue990 camera session to decode original JPE
 **Limit:** Seeing TCP/1444 and UDP/65200 signals cloud transport *activity*, not which of the four Vue990 SDK engines was chosen. In particular the presence of VPTN does **not** establish a VEEPAI internal ID. A precise CS2/PPCS vs XQP2P vs HLP2P vs VEEPAI classification still depends on the internal IDs returned by the account-authorized mapping. Until then, the UI deliberately reports **SDK route: unresolved** and never initiates cloud login or guesses credentials.
 
 The experimental option 4 remains a legacy iLnk LAN test, not the recommended connection path for this physical X5.
+
+## December 1 physical-result decision: retire repeated legacy LAN probes
+
+The user retried option 4 and got the same `No UDP/32108 LAN reply` after the broadcast correction. The legacy iLnk LAN experiment is **not verified on this camera** and cannot validate the supplied password because it never reached authentication. It is NOT proof that all possible LAN routes are impossible.
+
+To stop wasting the user's time, the experiment now treats no-discovery as a terminal outcome. It stops automatic retries and browser frame polling; the UI directs the user to the existing option 3 only if an already-authorized Vue990 live session is available.
+
+For protocol development, prioritize confirming Vue990's internal primary and optional secondary SDK IDs and its legitimate login/session fields before implementing another adapter. Do not silently substitute another third-party P2P implementation based on the shared “X5” marketing name.
+
+External interoperability research lead (NOT a verified match for this X5): `sgaofen/okam-sdk` demonstrates PPCS native-library direct frame reads on a VE-series camera, but depends on its own device credentials, vendor binaries and rooted Android setup. The library export family alone does not establish route compatibility. Do not require the user to root devices or flash firmware.
