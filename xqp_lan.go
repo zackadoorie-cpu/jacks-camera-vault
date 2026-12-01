@@ -163,9 +163,12 @@ func (a *xqpAssembler) add(pkt []byte,publish func([]byte)){
 func(s *xqpSource) connectOnce(ctx context.Context,c xqpConfig)error{
  ip:=net.ParseIP(c.IP)
  remote:=&net.UDPAddr{IP:ip,Port:xqpLANPort}
- conn,e:=net.ListenUDP("udp4",&net.UDPAddr{IP:net.IPv4zero})
- if e!=nil{return errors.New("Cannot open camera LAN connection")}
+ local,broadcast,e:=xqpFindLANInterface(ip)
+ if e!=nil{return e}
+ conn,e:=net.ListenUDP("udp4",&net.UDPAddr{IP:local})
+ if e!=nil{return errors.New("Cannot open camera LAN connection on the camera-facing network adapter")}
  defer conn.Close()
+ if e=enableUDPBroadcast(conn);e!=nil{return errors.New("Cannot enable LAN discovery broadcasts")}
  stopWait:=make(chan struct{})
  go func(){select{case <-ctx.Done():conn.Close();case <-stopWait:}}()
  defer close(stopWait)
@@ -177,7 +180,15 @@ func(s *xqpSource) connectOnce(ctx context.Context,c xqpConfig)error{
  next:=time.Time{}
  s.report("Discovering camera via XQP2P LAN (UDP/32108)")
  for time.Now().Before(deadline)&&ctx.Err()==nil{
-  if time.Now().After(next){_ = write(xqpControl(0xf130));next=time.Now().Add(time.Second)}
+  if time.Now().After(next){
+   search:=xqpControl(0xf130)
+   _=write(search)
+   // Broadcast discovery is the normal documented iLnk behavior. It
+   // reaches firmware that ignores unicast LanSearch. Authenticated
+   // commands are NEVER broadcast; replies still must come from target.
+   _,_=conn.WriteToUDP(search,&net.UDPAddr{IP:broadcast,Port:xqpLANPort})
+   next=time.Now().Add(time.Second)
+  }
   _=conn.SetReadDeadline(time.Now().Add(250*time.Millisecond))
   n,addr,err:=conn.ReadFromUDP(buf)
   if err!=nil{continue}
