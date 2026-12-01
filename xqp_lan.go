@@ -22,6 +22,14 @@ import (
 const xqpLANPort = 32108
 const xqpMaxJPEG = 4<<20
 
+// Terminal discovery failure: retrying the identical LAN handshake does not
+// help this firmware and must not keep the app in a silent polling loop.
+var errXQPDiscoveryUnsupported = errors.New("X5 did not respond to legacy iLnk LAN discovery (UDP/32108). This test did not reach login or check your password. Use original-frame mode 3 with an authorized Vue990 session; independent cloud routing is not implemented.")
+
+func shouldRetryXQP(e error) bool {
+ return e != nil && !errors.Is(e,errXQPDiscoveryUnsupported)
+}
+
 type xqpConfig struct {
  IP string `json:"ip"`
  User string `json:"user"`
@@ -89,7 +97,10 @@ func(s *xqpSource) run(ctx context.Context,c xqpConfig){
  for ctx.Err()==nil{
   e:=s.connectOnce(ctx,c)
   if ctx.Err()!=nil{return}
-  if e!=nil{s.report(e.Error())}
+  if e!=nil {
+   s.report(e.Error())
+   if !shouldRetryXQP(e) { return }
+  }
   timer:=time.NewTimer(3*time.Second)
   select{case <-ctx.Done():timer.Stop();return;case <-timer.C:}
  }
@@ -196,7 +207,7 @@ func(s *xqpSource) connectOnce(ctx context.Context,c xqpConfig)error{
   copy(punch[:],buf[4:24]);gotPunch=true
   remote.Port=addr.Port;break
  }
- if !gotPunch{return errors.New("No UDP/32108 LAN reply. This firmware does not support the tested iLnk handshake, or uses cloud rendezvous. No login was attempted; the password was not checked.")}
+ if !gotPunch{return errXQPDiscoveryUnsupported}
  // The camera-provided 20-byte device ID is used only for this session;
  // it is not logged, persisted or sent to unrelated endpoints.
  rdy:=make([]byte,24)
