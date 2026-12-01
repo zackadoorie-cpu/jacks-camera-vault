@@ -32,7 +32,12 @@ jobs:
           $env:CGO_ENABLED='0'
           $env:GOARCH='amd64'
           $name="JacksCameraVault-v$v-win-x64.exe"
-          go build -trimpath -ldflags='-s -w' -o $name .
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          if (!(Test-Path $csc)) { throw '32-bit .NET Framework compiler missing' }
+          & $csc /nologo /target:exe /platform:x86 /optimize+ /out:vendorhost.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll vendor_host.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -tags vendorhost -trimpath -ldflags='-s -w' -o $name .
+          Remove-Item vendorhost.exe -Force
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
           "$hash  $name" | Set-Content -Encoding ascii SHA256SUMS.txt
