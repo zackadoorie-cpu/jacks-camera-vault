@@ -38,6 +38,7 @@ internal sealed class VendorWindow : Form {
     private bool reconnectUsed;
     private DateTime requested;
     private DateTime disconnected;
+    private DateTime connectionStarted;
     private bool closing;
     public VendorWindow(VendorSettings c) {
         settings=c;
@@ -65,6 +66,7 @@ internal sealed class VendorWindow : Form {
             settings.password=null;
             settings.user=null;
             HostProgram.Status("connecting");
+            connectionStarted=DateTime.UtcNow;
             camera.Call("ConnectAll");
             timer=new System.Windows.Forms.Timer();
             timer.Interval=400;
@@ -88,6 +90,13 @@ internal sealed class VendorWindow : Form {
         try {
             bool now=Convert.ToBoolean(camera.Read("IsConnected"),CultureInfo.InvariantCulture);
             if(!now) {
+                // Do not tell the user that video timed out when the legacy
+                // control never connected to the requested camera.
+                if(!everCaptured && (DateTime.UtcNow-connectionStarted).TotalSeconds>=20) {
+                    HostProgram.Status("sdk_not_connected");
+                    Close();
+                    return;
+                }
                 if(connected) { connected=false; disconnected=DateTime.UtcNow; pending=false; DeleteCapture(); HostProgram.Status("connection_lost"); }
                 if(everCaptured && !reconnectUsed && disconnected!=DateTime.MinValue && (DateTime.UtcNow-disconnected).TotalSeconds>=3) {
                     reconnectUsed=true;

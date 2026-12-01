@@ -49,6 +49,7 @@ var vendorMessages = map[string]string{
  "connecting":"Connecting to camera through vendor SDK",
  "waiting_frame":"SDK reports connected; waiting for a valid camera image",
  "connection_lost":"Camera connection lost; SDK reconnect pending",
+ "sdk_not_connected":"Legacy VStarcam SDK did not connect to this camera. X5/BK-series support is unverified; this is not a video-decoding or password-confirmation error.",
  "missing_runtime":"Official 32-bit VStarcam ActiveX runtime is not installed. Install it from the vendor SDK package.",
  "sdk_error":"Windows SDK initialization or camera call failed",
  "bad_config":"Camera settings rejected by helper",
@@ -106,8 +107,8 @@ func(v *vendorSource) consume(p *vendorHostProcess,r io.Reader){
   if kind==2 {
    if msg,ok:=vendorMessages[string(b)];ok{
     v.message=msg
-    if string(b)=="missing_runtime"||string(b)=="sdk_error"||string(b)=="bad_config"{final=msg}
-    if string(b)=="connection_lost"||string(b)=="connecting"||string(b)=="missing_runtime"||string(b)=="sdk_error"{v.last=nil;v.at=time.Time{}}
+    if string(b)=="missing_runtime"||string(b)=="sdk_error"||string(b)=="bad_config"||string(b)=="sdk_not_connected"{final=msg}
+    if string(b)=="connection_lost"||string(b)=="connecting"||string(b)=="missing_runtime"||string(b)=="sdk_error"||string(b)=="sdk_not_connected"{v.last=nil;v.at=time.Time{}}
    }
   }else if validSessionJPEG(b){v.last=b;v.at=time.Now();v.message="Live via Windows SDK";final="Windows SDK stream ended"}
   v.mu.Unlock()

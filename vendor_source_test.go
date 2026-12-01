@@ -1,6 +1,6 @@
 package main
 
-import("bytes";"encoding/binary";"testing")
+import("bytes";"encoding/binary";"strings";"testing")
 func TestVendorHostProtocol(t *testing.T){
  data:=sampleJPEG(t)
  var stream bytes.Buffer
@@ -10,6 +10,10 @@ func TestVendorHostProtocol(t *testing.T){
  k,b,e=readVendorMessage(&stream);if e!=nil||k!=2||string(b)!="connecting"{t.Fatal(k,e)}
  stream.WriteByte(1);binary.Write(&stream,binary.LittleEndian,uint32(maxPacketJPEG+1))
  if _,_,e=readVendorMessage(&stream);e==nil{t.Fatal("oversized accepted")}
+}
+func TestLegacySDKFailureStatus(t *testing.T) {
+ msg,ok:=vendorMessages["sdk_not_connected"]
+ if !ok || !strings.Contains(msg,"did not connect") {t.Fatalf("missing accurate failure status: %q",msg)}
 }
 func TestVendorConfig(t *testing.T){
  c:=vendorConfig{UID:"TEST-1234",User:"camera-owner",Password:"user-supplied",Authorized:true}
