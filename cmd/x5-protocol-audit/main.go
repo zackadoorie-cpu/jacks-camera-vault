@@ -82,18 +82,6 @@ func scanEthernet(s *Stats,p []byte,camera netip.Addr){
         payload:=transport[8:size]
         if (sp==65530||dp==65530||sp==65200||dp==65200)&&vptn(payload){s.DiscoveryVPTN++}
         if len(payload)>14 && payload[0]==9 && payload[1]==13 {s.VideoFragments++}
-    }else if ip[9]==6{
-        if len(transport)<20{return}
-        sp:=binary.BigEndian.Uint16(transport[0:2])
-        dp:=binary.BigEndian.Uint16(transport[2:4])
-        header:=int(transport[12]>>4)*4
-        if header<20||header>len(transport){return}
-        data:=transport[header:]
-        if (sp==1444||dp==1444)&&len(data)>=8&&bytes.Equal(data[:4],magic){
-            s.ControlHeaders++
-            if s.ControlKinds==nil{s.ControlKinds=map[uint16]int{}}
-            s.ControlKinds[binary.LittleEndian.Uint16(data[4:6])]++
-        }
     }
 }
 
@@ -101,6 +89,7 @@ func scanEthernet(s *Stats,p []byte,camera netip.Addr){
 // Wireshark captures; no capture contents are copied into the repository.
 func auditPCAPNG(r io.Reader,camera netip.Addr)(Stats,error){
     s:=Stats{ControlKinds:map[uint16]int{}}
+    relays:=newRelayStreamAudit()
     if !camera.Is4() {return s,errors.New("camera must be IPv4")}
     var order binary.ByteOrder = binary.LittleEndian
     seenSection:=false
@@ -142,7 +131,11 @@ func auditPCAPNG(r io.Reader,camera netip.Addr)(Stats,error){
             cap:=int(order.Uint32(body[12:16]))
             if iface<0||iface>=len(links)||cap<0||cap>len(body)-24{continue}
             s.Packets++
-            if links[iface]==1{scanEthernet(&s,body[20:20+cap],camera)}
+            if links[iface]==1{
+                p:=body[20:20+cap]
+                scanEthernet(&s,p,camera)
+                relays.consumePacket(&s,p,camera)
+            }
         }
     }
     if !seenSection{return s,errors.New("empty capture")}
@@ -161,5 +154,8 @@ func main(){
     fmt.Printf("Captured packets: %d\nCamera packets: %d\nVPTN discovery packets: %d\nTCP/1444 relay headers: %d\nUDP video-fragment candidates: %d\n",stats.Packets,stats.CameraPackets,stats.DiscoveryVPTN,stats.ControlHeaders,stats.VideoFragments)
     kinds:=make([]int,0,len(stats.ControlKinds));for kind:=range stats.ControlKinds{kinds=append(kinds,int(kind))};sort.Ints(kinds)
     for _,kind:=range kinds{fmt.Printf("  Relay opcode 0x%04x: %d headers\n",kind,stats.ControlKinds[uint16(kind)])}
+    if stats.DiscoveryVPTN>0&&stats.ControlHeaders>0{fmt.Println("Finding: cloud control signatures (VPTN and TCP/1444) present; SDK protocol family remains unverified.")}
+    if stats.CameraPackets==0{fmt.Println("Finding: no traffic matched that IP. Verify the capture network adapter and camera address.")}
+    fmt.Println("TCP relay counts reconstruct split headers and deduplicate retransmissions; capture gaps can cause undercounting.")
     fmt.Println("Offline only. This does not connect to a camera or reproduce authentication.")
 }
