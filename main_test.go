@@ -53,3 +53,16 @@ func TestRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestProtocolEvidenceEndpointPrivate(t *testing.T) {
+	b := bridge{host:"127.0.0.1:1234",token:"secret",packet:&packetLive{evidence:newProtocolEvidence()}}
+	url:="http://127.0.0.1:1234/secret/protocol/evidence"
+	w:=httptest.NewRecorder()
+	b.handler(w,httptest.NewRequest("GET",url,nil))
+	if w.Code!=403 {t.Fatalf("Unauthenticated protocol report: %d",w.Code)}
+	req:=httptest.NewRequest("GET",url,nil)
+	req.Header.Set("X-Camera-Vault","capture")
+	w=httptest.NewRecorder()
+	b.handler(w,req)
+	if w.Code!=200||!strings.Contains(w.Body.String(),`"sdkRoute":"unresolved"`)||strings.Contains(w.Body.String(),"192.168.137.115"){t.Fatalf("Protocol report exposed or misclassified: %d %s",w.Code,w.Body.String())}
+}
