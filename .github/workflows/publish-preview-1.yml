@@ -1,0 +1,32 @@
+name: Publish v0.7.0 preview 1
+on:
+  push:
+    branches: [feat/independent-camera-session]
+    paths: ['.github/workflows/publish-preview-1.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release
+          github-token: ${{ github.token }}
+          run-id: 46673003113
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          test -f JacksCameraVault-v0.7.0-win-x64.exe
+          tag=v0.7.0-preview.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Preview already published."
+            exit 0
+          fi
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target 7b9c503c38261be08ab2aba36e66931929919316 --prerelease --latest=false --title "Camera Vault v0.7.0 Preview 1" --notes "Experimental standalone Windows SDK mode (option 4). Official 32-bit VStarcam ActiveX runtime and actual camera credentials required. X5 compatibility is not verified. No Vue990, LDPlayer or Wireshark needed in mode 4 if the vendor SDK supports your camera. Stable v0.6.2 remains unchanged."
