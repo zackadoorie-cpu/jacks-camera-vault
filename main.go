@@ -342,7 +342,7 @@ func main() {
 	fmt.Println("1. Direct local camera test (no LDPlayer; experimental)")
 	fmt.Println("2. LDPlayer bridge (recommended for X5)")
 	fmt.Println("3. Original frames and automatic protocol evidence from an authorized session (Npcap; no capture file)")
-	fmt.Println("4. Experimental legacy iLnk LAN handshake (unverified on this X5; no vendor app)")
+	fmt.Println("4. Legacy iLnk LAN experiment (this X5 has not replied; no cloud connection)")
 	fmt.Print("Choose [2]: ")
 	choice, _ := input.ReadString('\n')
 	choice = strings.TrimSpace(choice)
@@ -381,7 +381,7 @@ func main() {
 	}
 	url := "http://" + b.host + "/" + b.token + "/"
 	srv := &http.Server{Handler: http.HandlerFunc(b.handler), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 110 * time.Second, IdleTimeout: 20 * time.Second}
-	if b.xqp!=nil {fmt.Println("Independent XQP2P LAN mode: no Vue990/LDPlayer/Npcap. Enter camera IP and credentials in the dashboard. X5 compatibility unverified.")} else if b.packet != nil {
+	if b.xqp!=nil {fmt.Println("Legacy iLnk LAN test only: the physical X5 has not answered its discovery request. Use option 3 for original-frame capture with a Vue990 session.")} else if b.packet != nil {
 		fmt.Println("Original-frame mode: open Vue990 live view on a device using this PC's hotspot. No screen capture. Active vendor session still required.")
 	} else if b.native != nil {
 		fmt.Println("Direct local JPEG mode: LDPlayer and Vue990 not used. X5 compatibility unverified.")
