@@ -8,7 +8,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         print("Source:",n)
         if n.endswith("axremote1.h"):
             for m in re.finditer(r"(?m)^\s*(?:virtual\s+)?(?:BOOL|bool|void|long|short|CString|LPDISPATCH|int|VARIANT|BSTR|double|float|unsigned long)\s+(\w+)\s*\(([^;\n{}]*)\)",s):
-                if re.search(r"connect|login|capture|snapshot|picture|frame|device|init|start|stop|user|password|uid",m.group(1),re.I):
+                if True:
                     print("Declaration:",m.group(1),repr(m.group(2)))
             for m in re.finditer(r"\b(?:CLSID|GUID)\b[^\n]{0,200}",s):
                 print("Class:",repr(m.group(0)))
@@ -17,6 +17,6 @@ with zipfile.ZipFile(sys.argv[1]) as z:
                 print("Class identifier:",m.group(1))
         elif n.endswith(".cpp"):
             for m in re.finditer(r"\b(\w+)\.(\w+)\s*\(([^()\n]{0,200})\)",s):
-                if not re.search(r"connect|login|capture|snapshot|picture|frame|device|init|start|stop|user|password|uid",m.group(2),re.I):continue
+                if not re.search(r"^(?:m_ax|m_remote|m_cam|m_ocx|m_ctrl|m_activex)",m.group(1),re.I) and not re.search(r"add|connect|capture|setparam|setip|setuser|setpwd|setdid",m.group(2),re.I):continue
                 args=re.sub(r'(["\'])(?:\\.|(?!\1).)*\1',"<literal>",m.group(3))
                 print("Call:",m.group(2),repr(args))
