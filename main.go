@@ -300,6 +300,17 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 	case root + "record/status":
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(b.rec.snapshot())
+	case root + "protocol/evidence":
+		if b.packet==nil || r.Header.Get("X-Camera-Vault")!="capture" {
+			http.Error(w,"Forbidden",http.StatusForbidden)
+			return
+		}
+		report:=b.packet.evidence.snapshot()
+		b.packet.mu.Lock()
+		report.OriginalVideoActive=len(b.packet.latest)>0&&time.Since(b.packet.last)<3*time.Second
+		b.packet.mu.Unlock()
+		w.Header().Set("Content-Type","application/json")
+		json.NewEncoder(w).Encode(report)
 	case root + "frame":
 		if r.Header.Get("X-Camera-Vault") != "capture" {
 			http.Error(w, "Forbidden", 403)
@@ -330,8 +341,8 @@ func main() {
 	fmt.Println("Jack's Camera Vault v" + version)
 	fmt.Println("1. Direct local camera test (no LDPlayer; experimental)")
 	fmt.Println("2. LDPlayer bridge (recommended for X5)")
-	fmt.Println("3. Original camera frames from an active authorized session (Wireshark/Npcap)")
-	fmt.Println("4. Independent XQP2P/iLnk LAN connection (experimental; no vendor app)")
+	fmt.Println("3. Original frames and automatic protocol evidence from an authorized session (Npcap; no capture file)")
+	fmt.Println("4. Experimental legacy iLnk LAN handshake (unverified on this X5; no vendor app)")
 	fmt.Print("Choose [2]: ")
 	choice, _ := input.ReadString('\n')
 	choice = strings.TrimSpace(choice)

@@ -15,11 +15,12 @@ type packetFlow struct { next uint32; started bool; data []byte }
 type packetKey struct { dst netip.Addr; srcPort, dstPort uint16 }
 type udpKey struct { flow packetKey; frame uint32 }
 type udpFrame struct { parts [][]byte; size, received int }
-type packetDecoder struct { source netip.Addr; flows map[packetKey]*packetFlow; udp map[udpKey]*udpFrame; frames int; emit func([]byte) }
-func newPacketDecoder(source netip.Addr, emit func([]byte)) *packetDecoder { return &packetDecoder{source:source,flows:make(map[packetKey]*packetFlow),udp:make(map[udpKey]*udpFrame),emit:emit} }
+type packetDecoder struct { source netip.Addr; flows map[packetKey]*packetFlow; udp map[udpKey]*udpFrame; frames int; emit func([]byte); evidence *protocolEvidence }
+func newPacketDecoder(source netip.Addr, emit func([]byte)) *packetDecoder { return &packetDecoder{source:source,flows:make(map[packetKey]*packetFlow),udp:make(map[udpKey]*udpFrame),emit:emit,evidence:newProtocolEvidence()} }
 func (d *packetDecoder) packet(p []byte) {
  if len(p)<14{return}; off:=14; kind:=binary.BigEndian.Uint16(p[12:14]); for kind==0x8100||kind==0x88a8 {if len(p)<off+4{return};kind=binary.BigEndian.Uint16(p[off+2:off+4]);off+=4};if kind!=0x0800||len(p)<off+20{return}
  ip:=p[off:];hl:=int(ip[0]&15)*4;total:=int(binary.BigEndian.Uint16(ip[2:4]));if ip[0]>>4!=4||hl<20||total<hl+8||total>len(ip)||(ip[9]!=6&&ip[9]!=17)||binary.BigEndian.Uint16(ip[6:8])&0x3fff!=0{return};if netip.AddrFrom4([4]byte(ip[12:16]))!=d.source{return}
+ if d.evidence!=nil {d.evidence.observeIPv4(ip[:total])}
  tcp:=ip[hl:total];if ip[9]==17 {d.datagram(ip,tcp);return};if len(tcp)<20{return};th:=int(tcp[12]>>4)*4;if th<20||th>len(tcp){return};k:=packetKey{netip.AddrFrom4([4]byte(ip[16:20])),binary.BigEndian.Uint16(tcp[:2]),binary.BigEndian.Uint16(tcp[2:4])};flags:=tcp[13];payload:=tcp[th:];seq:=binary.BigEndian.Uint32(tcp[4:8]);if flags&2!=0 {delete(d.flows,k);seq++};if len(payload)>0 {f:=d.flows[k];if f==nil {if len(d.flows)>=maxPacketFlows {for old:=range d.flows{delete(d.flows,old);break}};f=&packetFlow{};d.flows[k]=f};if f.started {diff:=int32(seq-f.next);if diff>0 {f.data=nil} else if diff<0 {overlap:=uint32(-int64(diff));if overlap>=uint32(len(payload)){return};payload=payload[overlap:];seq+=overlap}};f.started=true;f.next=seq+uint32(len(payload));d.feed(f,payload)};if flags&5!=0{delete(d.flows,k)}
 }
 func(d *packetDecoder) feed(f *packetFlow,p []byte){
