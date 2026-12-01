@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/audit-preview.yml'
       - 'cmd/x5-protocol-audit/**'
+      - 'record_test.go'
       - 'docs/x5-offline-audit.md'
 permissions:
   contents: write
