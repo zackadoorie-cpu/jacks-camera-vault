@@ -29,6 +29,7 @@ $('apkInspect').onclick=async()=>{
   const s=await r.json();
   $('apkIntelResult').textContent='Installed APK components: '+s.apkParts+
    '\nLibraries: '+(s.libraries.join(', ')||'none detected')+
+   '\nNative library architectures: '+((s.libraryABIs||[]).join(', ')||'not detected')+
    '\nVerified ELF exports: '+(s.exportedFunctions.join(', ')||'none visible')+
    '\nStatic code markers: '+(s.staticMarkers.join(', ')||'none detected')+
    '\nActual X5 SDK route: '+s.actualSdkRoute+
