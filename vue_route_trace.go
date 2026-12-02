@@ -117,6 +117,10 @@ func vueSafeDriverState(line string) string {
   "attach-permission-denied","attach-timed-out",
   "attach-emulator-incompatible","attach-transport-lost",
   "attach-not-supported","attach-unknown",
+  "attach-realm-native","attach-realm-emulated",
+  "attach-native-unsupported","attach-both-realms-unsupported",
+  "attach-emulated-permission-denied","attach-emulated-timed-out",
+  "attach-emulated-failed",
   "script-load-failed","agent-script-error","bad-arguments",
   "unexpected-driver-error":
   return value
@@ -143,6 +147,14 @@ func vueRouteFailure(states map[string]bool) string {
   return "Frida reported an Android native-bridge or agent-injection incompatibility while attaching. LDPlayer 14 can run translated ARM libraries; the X5 SDK route remains unresolved."
  case states["attach-transport-lost"]:
   return "The Frida connection to LDPlayer closed during Vue990 attachment. This does not establish a camera network failure."
+ case states["attach-both-realms-unsupported"]:
+  return "Frida rejected both native and emulated attachment modes for Vue990 in this LDPlayer instance. No native SDK calls were captured. Further retries of the same setup will not help; we need an alternate instrumentation environment or offline APK analysis."
+ case states["attach-emulated-permission-denied"]:
+  return "Native Frida attachment was unsupported, and the emulated fallback was blocked by Android process permissions. Camera Vault has not changed security settings."
+ case states["attach-emulated-timed-out"]:
+  return "Native attachment was unsupported and the emulated fallback timed out. No camera connection was attempted."
+ case states["attach-emulated-failed"]:
+  return "Native Frida attachment was unsupported, and the emulated fallback failed for another reason. No SDK calls were captured; avoid further retries without changing the environment."
  case states["attach-not-supported"]:
   return "Frida rejected the requested Vue990 attachment as unsupported in this emulator configuration."
  case states["attach-unknown"]:
@@ -233,6 +245,9 @@ func (b *bridge)traceVueRoute(ctx context.Context)(vueRouteReport,error){
   return report,errors.New("The Frida trace attached and installed hooks, but exited unexpectedly before its observation window finished")
  }
  report.Session="completed"
+ if states["attach-realm-emulated"] {
+  report.Interpretation="The trace attached through Frida's emulated Android realm. This permits observing ARM-translated native code, but it does not confirm camera authentication or independent video."
+ }
  if report.SDKRoute=="unresolved"{
   report.Interpretation="Frida hooks were installed, but Vue990 did not invoke an observed SDK creation routine during this session. Reopen the camera live feed to cause a new connection. No account data was accessed."
  }
