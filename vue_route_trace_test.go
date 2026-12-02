@@ -1,6 +1,9 @@
 package main
 
 import (
+ "errors"
+ "os"
+ "path/filepath"
  "strings"
  "testing"
 )
@@ -31,5 +34,35 @@ func TestVueTracePIDValidation(t *testing.T) {
  }
  for _,s:=range []string{"","0","-1","not-a-pid","999999999999999999","123; echo bad"}{
   if _,e:=vueTracePID(s);e==nil{t.Fatalf("accepted pid %q",s)}
+ }
+}
+
+func TestFindVueFridaFromPythonUserScripts(t *testing.T) {
+ root:=t.TempDir()
+ roaming:=filepath.Join(root,"Roaming")
+ userScripts:=filepath.Join(roaming,"Python","Python313","Scripts")
+ if err:=os.MkdirAll(userScripts,0700);err!=nil{t.Fatal(err)}
+ exe:=filepath.Join(userScripts,"frida.exe")
+ if err:=os.WriteFile(exe,[]byte("stub"),0600);err!=nil{t.Fatal(err)}
+ noPath:=func(string)(string,error){return "",errors.New("not in PATH")}
+ if found:=locateVueFrida("",roaming,"",noPath);found!=exe{
+  t.Fatalf("expected automatic pip --user discovery %q, got %q",exe,found)
+ }
+ if found:=locateVueFrida(filepath.Join(root,"missing.exe"),roaming,"",noPath);found!=exe{
+  t.Fatalf("bad override should not hide installed CLI, got %q",found)
+ }
+ local:=filepath.Join(root,"Local")
+ localScripts:=filepath.Join(local,"Programs","Python","Python312","Scripts")
+ if err:=os.MkdirAll(localScripts,0700);err!=nil{t.Fatal(err)}
+ localExe:=filepath.Join(localScripts,"frida.exe")
+ if err:=os.WriteFile(localExe,[]byte("stub"),0600);err!=nil{t.Fatal(err)}
+ if found:=locateVueFrida("","",local,noPath);found!=localExe{
+  t.Fatalf("expected local Python installation %q, got %q",localExe,found)
+ }
+ if found:=locateVueFrida(localExe,roaming,local,noPath);found!=localExe{
+  t.Fatalf("explicit override must win, got %q",found)
+ }
+ if found:=locateVueFrida("",roaming,local,func(string)(string,error){return exe,nil});found!=exe{
+  t.Fatalf("valid PATH CLI should win, got %q",found)
  }
 }
