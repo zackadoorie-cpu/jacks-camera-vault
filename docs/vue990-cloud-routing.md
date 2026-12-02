@@ -84,3 +84,12 @@ On the user's installed LDPlayer Android 14, Vue990 native Frida attachment retu
 Frida documents distinct native and emulated realms on x86_64 Android emulators with translated ARM libraries (Frida 14.2 release docs). The experimental trace driver therefore tries native once, and only if it is classified as unsupported or native-bridge-incompatible, tries Frida's emulated realm once for the same already-resolved authorized Vue990 PID. No spawn, reboot, root modification, alternate process, login, network request or firmware operation occurs. If both realms are rejected, it reports a final stop condition recommending alternate instrumentation environment or offline APK work, not repeated attempts.
 
 The read-only Vue990 APK inspector now also shows allowlisted native library ABIs from standard APK lib/<ABI>/<name>.so paths for recognized SDK libraries. ABI entries contain no device IDs or credentials. An ARM-only library installed on the x86_64 emulator would support ARM translation as a relevant factor, but would not by itself prove why Frida attachment failed.
+
+
+## Offline SDK research after native and emulated Frida attachment failed
+
+In the owner's LDPlayer instance, both Frida native and emulated realm attachment modes were explicitly rejected. This is a stop condition for the same instrumented setup, not evidence of a camera-side connection failure. Do not repeat Frida installation or iLnk UDP port probes. The path forward in this emulator is read-only APK analysis; independent X5 authentication and video remain unresolved.
+
+The APK inspector and runtime trace share a backend safety lock. Clicking both while one is active previously yielded the ambiguous "Another update or inspection is running" error; the research UI now disables both actions during either task, and disables subsequent Frida attempts after the known both-realm failure in the same session. The server error also explains the busy operation explicitly.
+
+Offline ELF dynamic symbols are now differentiated by the ELF section index: an undefined symbol is an **import**, not an exported implementation. The old inspection report included all allowlisted dynamic symbols in "Verified ELF exports" even when some could have been undefined imports. Preview 8 reports the native-library source of allowlisted *defined* versus *imported* SDK functions, and the ABI names from APK paths. Exports indicate available SDK code but **not** the actual SDK family selected for the X5. No APK archive or raw symbols/IDs are uploaded.
