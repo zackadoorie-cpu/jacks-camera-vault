@@ -66,3 +66,17 @@ func TestProtocolEvidenceEndpointPrivate(t *testing.T) {
 	b.handler(w,req)
 	if w.Code!=200||!strings.Contains(w.Body.String(),`"sdkRoute":"unresolved"`)||strings.Contains(w.Body.String(),"192.168.137.115"){t.Fatalf("Protocol report exposed or misclassified: %d %s",w.Code,w.Body.String())}
 }
+
+func TestAPKInspectEndpointGuard(t *testing.T) {
+ b:=bridge{host:"127.0.0.1:1234",token:"secret"}
+ url:="http://127.0.0.1:1234/secret/apk/inspect"
+ req:=httptest.NewRequest("POST",url,nil)
+ w:=httptest.NewRecorder()
+ b.handler(w,req)
+ if w.Code!=403{t.Fatalf("Missing header must fail: %d",w.Code)}
+ req=httptest.NewRequest("POST",url,nil)
+ req.Header.Set("X-Camera-Vault","capture")
+ w=httptest.NewRecorder()
+ b.handler(w,req)
+ if w.Code!=409{t.Fatalf("Disabled mode must fail: %d",w.Code)}
+}

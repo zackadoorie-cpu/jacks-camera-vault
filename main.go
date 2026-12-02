@@ -173,7 +173,26 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type","application/json")
 			json.NewEncoder(w).Encode(map[string]string{"status":b.xqp.status()})
 			return
-		case root + "native/config":
+		case root + "apk/inspect":
+            if b.adb=="" || b.native!=nil || b.packet!=nil || b.xqp!=nil {
+                http.Error(w,"Vue990 APK inspection requires the LDPlayer bridge source",409)
+                return
+            }
+            if !b.updateMu.TryLock() {
+                http.Error(w,"Another update or inspection is running",409)
+                return
+            }
+            defer b.updateMu.Unlock()
+            if b.rec.snapshot().Active {
+                http.Error(w,"Stop and save recording before inspecting Vue990",409)
+                return
+            }
+            result,err:=inspectInstalledVue990(r.Context(),b.adb)
+            if err!=nil{http.Error(w,err.Error(),503);return}
+            w.Header().Set("Content-Type","application/json")
+            json.NewEncoder(w).Encode(result)
+            return
+        case root + "native/config":
 			if b.native == nil {
 				http.Error(w, "Not in direct mode", 409)
 				return

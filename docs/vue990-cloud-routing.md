@@ -36,3 +36,13 @@ To stop wasting the user's time, the experiment now treats no-discovery as a ter
 For protocol development, prioritize confirming Vue990's internal primary and optional secondary SDK IDs and its legitimate login/session fields before implementing another adapter. Do not silently substitute another third-party P2P implementation based on the shared “X5” marketing name.
 
 External interoperability research lead (NOT a verified match for this X5): `sgaofen/okam-sdk` demonstrates PPCS native-library direct frame reads on a VE-series camera, but depends on its own device credentials, vendor binaries and rooted Android setup. The library export family alone does not establish route compatibility. Do not require the user to root devices or flash firmware.
+
+
+## Installed-APK read-only inspection in LDPlayer bridge mode
+
+An exact-library interoperability lead is `sgaofen/okam-sdk`, notably `docs/04-extract-credentials.md` and `docs/01-how-it-works.md`. On a **different VE-series camera**, it reports the JNI call order:
+`create(uid,null)`, `clientSetVuid(vuid)`, `connect(type=126,server)`, `login(user,pwd)`, `connect(type=121,server)`, `livestream.cgi`. The type=121 step activates its video layer after the control session. This is a testable hypothesis only; it is **not verified to be Vue990/X5**. Neither that project's account examples nor its credentials belong in this repo.
+
+The camera vault's existing option 2 now exposes a one-click **Inspect installed Vue990 SDK** tool. Using existing authorized LDPlayer ADB, it reads only the installed app's `pm path` APKs to private temporary files, scans binary ELF exports / allowlisted static code markers, then deletes the APK bytes. Only known SDK symbol names, library presence, and explicit 'route unresolved' conclusions are returned to the local UI. No raw APK, device ID, cloud token, credential, network payload, or camera image is printed or uploaded. This is read-only and never contacts the vendor.
+
+The inspector is the preliminary static step toward finding the actual `client_create` primary/secondary internal ID and `client_setvuid` arguments. Its output cannot authenticate a camera or independently stream. A future dynamic trace must be opt-in, local, and redact ID/token contents; do not treat static export presence as proof of the selected SDK engine.
