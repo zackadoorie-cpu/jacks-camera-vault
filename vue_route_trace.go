@@ -59,12 +59,34 @@ func vueTracePID(text string)(string,error){
  if e!=nil||n<1||n>1<<24{return "",errors.New("Unable to identify Vue990's running process")}
  return pid,nil
 }
-func findVueFrida()string{
- if override:=os.Getenv("CAMERA_VAULT_FRIDA");override!=""{
-  if st,e:=os.Stat(override);e==nil&&!st.IsDir(){return override}
+// Frida installed with pip --user on Windows is usually placed in
+// %APPDATA%/Python/PythonXXX/Scripts, which pip does not add to PATH.
+// Discover that existing installation automatically; never install anything.
+func findVueFrida() string {
+ return locateVueFrida(os.Getenv("CAMERA_VAULT_FRIDA"),os.Getenv("APPDATA"),os.Getenv("LOCALAPPDATA"),exec.LookPath)
+}
+func locateVueFrida(override,appData,localAppData string,lookPath func(string)(string,error))string{
+ validFile:=func(candidate string)bool{
+  if candidate==""{return false}
+  st,e:=os.Stat(candidate)
+  return e==nil&&!st.IsDir()
  }
+ if validFile(override){return override}
  for _,name:=range []string{"frida.exe","frida"}{
-  if p,e:=exec.LookPath(name);e==nil{return p}
+  if p,e:=lookPath(name);e==nil&&validFile(p){return p}
+ }
+ var roots []string
+ if appData!=""{
+  roots=append(roots,filepath.Join(appData,"Python","Python*","Scripts","frida.exe"))
+ }
+ if localAppData!=""{
+  roots=append(roots,filepath.Join(localAppData,"Programs","Python","Python*","Scripts","frida.exe"))
+ }
+ for _,pattern:=range roots{
+  matches,_:=filepath.Glob(pattern)
+  for i:=len(matches)-1;i>=0;i--{
+   if validFile(matches[i]){return matches[i]}
+  }
  }
  return ""
 }
