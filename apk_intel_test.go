@@ -1,5 +1,5 @@
 package main
-import("archive/zip";"bytes";"strings";"testing")
+import("archive/zip";"bytes";"debug/elf";"strings";"testing")
 func TestVueAPKStaticSignalsNoIdentifiers(t *testing.T){
  var out bytes.Buffer
  w:=zip.NewWriter(&out)
@@ -29,4 +29,25 @@ func TestVuePMPathsValidation(t *testing.T){
  got,err:=parseVuePMPaths("not installed\npackage:/data/app/a/base.apk\npackage:/data/app/a/split_config.arm64_v8a.apk\npackage:/tmp/rogue.apk\npackage:../../../../evil.apk\npackage:/data/app/a/bad;echo.apk")
  if err!=nil||len(got)!=2{t.Fatalf("bad parse: %v %v",got,err)}
  if _,err=parseVuePMPaths("No packages\n");err==nil{t.Fatal("missing Vue990 should be an error")}
+}
+
+
+func TestVueELFDefinedVersusImportedSDKSymbols(t *testing.T){
+ var report vueAPKIntel
+ recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"PPCS_ConnectByServer",Section:elf.SHN_UNDEF})
+ recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"HLP2P_ConnectByServer",Section:elf.SHN_TEXT})
+ recordVueSDKSymbol(&report,"libobject_jni.so",elf.Symbol{Name:"client_create",Section:elf.SHN_TEXT})
+ recordVueSDKSymbol(&report,"libunknown.so",elf.Symbol{Name:"XQP2P_ConnectByServer",Section:elf.SHN_TEXT})
+ recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"SECRET-camera-uid",Section:elf.SHN_TEXT})
+ report.normalize()
+ if len(report.ImportedSDKSymbols)!=1||report.ImportedSDKSymbols[0]!="libOKSMARTPPCS.so: PPCS_ConnectByServer" {
+  t.Fatalf("Undefined symbols must only appear as imports: %+v",report)
+ }
+ if len(report.DefinedSDKSymbols)!=2||len(report.ExportedFunctions)!=2{
+  t.Fatalf("Only SDK definitions should count as exports: %+v",report)
+ }
+ joined:=strings.Join(append(report.DefinedSDKSymbols,report.ImportedSDKSymbols...),",")
+ if strings.Contains(joined,"SECRET")||strings.Contains(joined,"libunknown"){
+  t.Fatalf("Unsafe ELF entries must never reach result: %q",joined)
+ }
 }
