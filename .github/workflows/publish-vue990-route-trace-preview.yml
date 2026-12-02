@@ -1,4 +1,4 @@
-name: Publish Vue990 sanitized SDK runtime trace research preview
+name: Publish Vue990 offline SDK research preview
 on:
   push:
     branches: [research/vue990-protocol]
