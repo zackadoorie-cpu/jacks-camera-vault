@@ -57,3 +57,14 @@ A new opt-in **Trace selected SDK route** action in LDPlayer bridge mode starts 
 The trace only instruments a live, already-authorized Vue990 process after explicit ownership consent. It does not attempt a camera login, change firmware, install Frida, root LDPlayer, or execute vendor binaries on Windows. The Frida CLI and a matching Frida server inside LDPlayer are optional *existing* prerequisites. If unavailable, the UI explains the missing prerequisite and does not run a replacement LAN probe. The trace ends automatically and cleans up its temporary agent. The user must reopen the camera live view while tracing to trigger `client_create`. Actual independent authentication, chosen transport and video remain unverified until runtime evidence and physical testing establish them.
 
 Warning: native instrumentation has an inherent risk of making the vendor app unstable. This is an advanced voluntary research operation only, not a stable Camera Vault capability.
+
+
+## Route trace transport revision (Python Frida API, 2026-12-02)
+
+Earlier preview builds used an interactive Frida CLI, parsed its console output, and discarded stderr. A failure to receive the marker "hooks-installed" was incorrectly presented as a Frida server problem, even though device enumeration was already verified. Enumeration does not prove process injection, and console parsing is a weak instrumentation channel.
+
+The new experimental tracer uses the owner's existing Python installation and Frida Python API directly. It attaches only to the fixed authorized Vue990 PID in LDPlayer, loads the embedded read-only agent, receives structured messages from Frida, and detaches after a bounded session. It does not install dependencies, root the device, attempt camera login, or modify firmware.
+
+The Python driver emits only strict X5STATE diagnostic enum codes and allowlisted X5ROUTE kind/value pairs. Neither arbitrary Frida errors, native pointers, user IDs, credentials, network addresses nor raw application data are returned. Go independently validates the returned events and distinguishes emulator reachability, process attachment, script loading, hook installation and timeout. Python unit tests exercise suppression of raw private fields and error messages.
+
+This change is to the trace instrumentation only. The actual physical X5 SDK family, authenticated route, VE-series handshake applicability and independent video remain UNVERIFIED until a validated native trace and real-device test.
