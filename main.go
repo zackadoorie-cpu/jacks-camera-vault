@@ -203,7 +203,7 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
                 return
             }
             if !b.updateMu.TryLock() {
-                http.Error(w,"Another update or inspection is running",409)
+                http.Error(w,"Another Camera Vault operation is active (possibly a native trace). Start APK inspection only after that operation completes.",409)
                 return
             }
             defer b.updateMu.Unlock()
