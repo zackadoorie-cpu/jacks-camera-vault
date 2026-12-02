@@ -65,6 +65,42 @@ def message_received(message, _data):
     print("X5ROUTE:" + json.dumps({"kind": kind, "value": value}, separators=(",", ":")), flush=True)
 
 
+def classify_attach_error(exc):
+    """Classify Frida exceptions into fixed, non-sensitive diagnostics.
+
+    Exception text may contain PIDs, paths and addresses, so only compare
+    against known fragments. Never print or forward the original exception.
+    """
+    kind = type(exc).__name__
+    detail = str(exc).lower()
+
+    if kind == "ProcessNotFoundError" or any(t in detail for t in (
+        "no such process", "process not found", "unable to find process",
+    )):
+        return "attach-process-gone"
+    if kind == "PermissionDeniedError" or any(t in detail for t in (
+        "permission denied", "operation not permitted", "ptrace_attach",
+        "system restrictions", "not permitted to attach",
+    )):
+        return "attach-permission-denied"
+    if kind == "TimedOutError" or any(t in detail for t in (
+        "timed out", "timeout was reached", "timed out while",
+    )):
+        return "attach-timed-out"
+    if any(t in detail for t in (
+        "process is not using emulation", "nativebridge",
+        "unable to inject library", "unable to load agent",
+    )):
+        return "attach-emulator-incompatible"
+    if kind in ("TransportError", "ServerNotRunningError") or any(t in detail for t in (
+        "connection terminated", "connection refused", "connection closed",
+    )):
+        return "attach-transport-lost"
+    if kind in ("NotSupportedError", "ProtocolError"):
+        return "attach-not-supported"
+    return "attach-unknown"
+
+
 def main():
     if len(sys.argv) != 4:
         state("bad-arguments")
@@ -86,11 +122,23 @@ def main():
         state("device-unreachable")
         return 4
 
+    # ADB already resolved the exact app package; only validate that its
+    # process has not exited/restarted before injection. No other process is
+    # selected as a fallback.
     try:
-        session = device.attach(int(pid_text))
-        state("process-attached")
+        processes = device.enumerate_processes()
+        if not any(process.pid == int(pid_text) for process in processes):
+            state("attach-process-gone")
+            return 5
     except Exception:
-        state("process-attach-failed")
+        state("attach-enumeration-failed")
+        return 5
+
+    try:
+        session = device.attach(int(pid_text), realm="native")
+        state("process-attached")
+    except Exception as exc:
+        state(classify_attach_error(exc))
         return 5
 
     script = None
