@@ -1,6 +1,11 @@
 import contextlib
 import io
 import unittest
+import tempfile
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import vue990_route_driver as driver
 
@@ -88,6 +93,82 @@ class AttachClassificationTests(unittest.TestCase):
         self.assertEqual(result, "attach-unknown")
         self.assertEqual(out.getvalue(), "X5STATE:attach-unknown\\n".replace("\\n", "\n"))
         self.assertNotIn(secret, out.getvalue())
+
+
+class AttachRealmFallbackTests(unittest.TestCase):
+    def run_driver(self, fail_emulated=False):
+        class NotSupportedError(Exception):
+            pass
+
+        class FakeScript:
+            def __init__(self):
+                self.callback = None
+
+            def on(self, event, callback):
+                assert event == "message"
+                self.callback = callback
+
+            def load(self):
+                self.callback({
+                    "type": "send",
+                    "payload": {"kind": "ready", "value": "hooks-installed"}
+                }, None)
+
+            def unload(self):
+                pass
+
+        class FakeSession:
+            def create_script(self, script):
+                assert "read-only" in script
+                return FakeScript()
+
+            def detach(self):
+                pass
+
+        class FakeDevice:
+            def __init__(self):
+                self.realms = []
+
+            def enumerate_processes(self):
+                return [SimpleNamespace(pid=1563)]
+
+            def attach(self, pid, realm):
+                assert pid == 1563
+                self.realms.append(realm)
+                if realm == "native" or fail_emulated:
+                    raise NotSupportedError("unavailable in this emulator")
+                return FakeSession()
+
+        device = FakeDevice()
+        module = SimpleNamespace(get_device=lambda serial, timeout: device)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "agent.js"
+            path.write_text("// read-only test fixture", encoding="utf-8")
+            output = io.StringIO()
+            with (
+                mock.patch.dict("sys.modules", {"frida": module}),
+                mock.patch.object(driver.sys, "argv", ["driver", "emulator-5554", "1563", str(path)]),
+                mock.patch.object(driver.time, "monotonic", side_effect=[0.0, 25.0]),
+                mock.patch.object(driver.time, "sleep", return_value=None),
+                contextlib.redirect_stdout(output),
+            ):
+                code = driver.main()
+        return code, output.getvalue(), device.realms
+
+    def test_native_unsupported_falls_back_to_emulated_once(self):
+        code, text, realms = self.run_driver()
+        self.assertEqual(code, 0)
+        self.assertEqual(realms, ["native", "emulated"])
+        self.assertIn("X5STATE:attach-realm-emulated", text)
+        self.assertIn("X5STATE:process-attached", text)
+        self.assertIn('X5ROUTE:{"kind":"ready","value":"hooks-installed"}', text)
+
+    def test_both_realms_unsupported_stops_cleanly(self):
+        code, text, realms = self.run_driver(fail_emulated=True)
+        self.assertEqual(code, 5)
+        self.assertEqual(realms, ["native", "emulated"])
+        self.assertIn("X5STATE:attach-both-realms-unsupported", text)
+        self.assertNotIn("X5STATE:process-attached", text)
 
 
 if __name__ == "__main__":
