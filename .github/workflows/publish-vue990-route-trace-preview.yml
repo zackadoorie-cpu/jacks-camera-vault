@@ -1,0 +1,66 @@
+name: Publish Vue990 offline SDK research preview
+on:
+  push:
+    branches: [research/vue990-protocol]
+    paths:
+      - '.github/workflows/publish-vue990-route-trace-preview.yml'
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: python3 -m unittest -v vue990_route_driver_test.py
+      - run: node --check vue990_route_agent.js
+  windows-build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          $env:CGO_ENABLED='0'
+          $env:GOARCH='amd64'
+          $name='JacksCameraVault-v0.7.0-win-x64.exe'
+          go build -trimpath -ldflags='-s -w' -o $name .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x5-vue990-route-trace-windows-x64
+          path: |
+            JacksCameraVault-v0.7.0-win-x64.exe
+            SHA256SUMS.txt
+  publish:
+    needs: windows-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: x5-vue990-route-trace-windows-x64
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          tag=v0.7.0-offline-sdk.8
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing immutable research prerelease preserved."
+            exit 0
+          fi
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 offline SDK analysis research" --notes "Research-only preview. LDPlayer 14 rejected native and emulated Frida attachment for this Vue990 instance; no further same-environment trace retries recommended. Offline APK inspection now distinguishes allowlisted ELF-defined SDK functions from imported functions and reports native library ABIs. Both research buttons are serialized; an unsupported trace is disabled for the session and APK inspection remains usable. No IDs, passwords, raw APKs or session strings are uploaded. X5 SDK route and independent video are still UNVERIFIED. Stable v0.6.2 unchanged."

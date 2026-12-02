@@ -53,3 +53,46 @@ func TestRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestProtocolEvidenceEndpointPrivate(t *testing.T) {
+	b := bridge{host:"127.0.0.1:1234",token:"secret",packet:&packetLive{evidence:newProtocolEvidence()}}
+	url:="http://127.0.0.1:1234/secret/protocol/evidence"
+	w:=httptest.NewRecorder()
+	b.handler(w,httptest.NewRequest("GET",url,nil))
+	if w.Code!=403 {t.Fatalf("Unauthenticated protocol report: %d",w.Code)}
+	req:=httptest.NewRequest("GET",url,nil)
+	req.Header.Set("X-Camera-Vault","capture")
+	w=httptest.NewRecorder()
+	b.handler(w,req)
+	if w.Code!=200||!strings.Contains(w.Body.String(),`"sdkRoute":"unresolved"`)||strings.Contains(w.Body.String(),"192.168.137.115"){t.Fatalf("Protocol report exposed or misclassified: %d %s",w.Code,w.Body.String())}
+}
+
+func TestAPKInspectEndpointGuard(t *testing.T) {
+ b:=bridge{host:"127.0.0.1:1234",token:"secret"}
+ url:="http://127.0.0.1:1234/secret/apk/inspect"
+ req:=httptest.NewRequest("POST",url,nil)
+ w:=httptest.NewRecorder()
+ b.handler(w,req)
+ if w.Code!=403{t.Fatalf("Missing header must fail: %d",w.Code)}
+ req=httptest.NewRequest("POST",url,nil)
+ req.Header.Set("X-Camera-Vault","capture")
+ w=httptest.NewRecorder()
+ b.handler(w,req)
+ if w.Code!=409{t.Fatalf("Disabled mode must fail: %d",w.Code)}
+}
+
+func TestVueRouteTraceRequiresExplicitOwnership(t *testing.T){
+ b:=bridge{host:"127.0.0.1:1234",token:"secret",adb:"not-real"}
+ u:="http://127.0.0.1:1234/secret/route/trace"
+ for _,tc:=range []struct{body string;header string;want int}{
+  {`{"authorized":true}`,"",403},
+  {`{"authorized":false}`,"capture",400},
+  {`{}`,"capture",400},
+ }{
+  req:=httptest.NewRequest("POST",u,strings.NewReader(tc.body))
+  if tc.header!=""{req.Header.Set("X-Camera-Vault",tc.header)}
+  w:=httptest.NewRecorder()
+  b.handler(w,req)
+  if w.Code!=tc.want{t.Fatalf("got %d want %d: %s",w.Code,tc.want,w.Body.String())}
+ }
+}

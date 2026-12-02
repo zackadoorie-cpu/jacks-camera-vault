@@ -35,6 +35,7 @@ type bridge struct {
 	adb         string
 	native      *nativeConfig
 	packet      *packetLive
+	xqp         *xqpSource
 	rec         recorder
 	mu          sync.Mutex
 	updateMu    sync.Mutex
@@ -115,6 +116,7 @@ func (b *bridge) frame(ctx context.Context) ([]byte, error) {
 	defer b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
+	if b.xqp!=nil{return b.xqp.frame()}
 	if b.packet != nil { return b.packet.frame() }
 	if b.native != nil {
 		return fetchNative(ctx, *b.native, nativeClient())
@@ -156,7 +158,65 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch r.URL.Path {
-		case root + "native/config":
+		case root + "xqp/start", root + "xqp/stop":
+			if b.xqp==nil{http.Error(w,"Not in native XQP2P mode",409);return}
+			if !b.updateMu.TryLock(){http.Error(w,"Recording or update operation is in progress",409);return}
+			defer b.updateMu.Unlock()
+			b.rec.mu.Lock()
+			defer b.rec.mu.Unlock()
+			if b.rec.status.Active{http.Error(w,"Stop and save recording before changing source",409);return}
+			if r.URL.Path==root+"xqp/start" {
+				var cfg xqpConfig
+				if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&cfg);err!=nil{http.Error(w,"Invalid camera settings",400);return}
+				if err:=b.xqp.start(cfg);err!=nil{http.Error(w,err.Error(),400);return}
+			}else{b.xqp.stop()}
+			w.Header().Set("Content-Type","application/json")
+			json.NewEncoder(w).Encode(map[string]string{"status":b.xqp.status()})
+			return
+		case root + "route/trace":
+            if b.adb=="" || b.native!=nil || b.packet!=nil || b.xqp!=nil {
+                http.Error(w,"Vue990 runtime trace requires LDPlayer bridge mode",409)
+                return
+            }
+            var request struct {Authorized bool `json:"authorized"`}
+            if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,512)).Decode(&request);err!=nil||!request.Authorized {
+                http.Error(w,"Confirm that you own and are authorized to inspect this Vue990 camera",400)
+                return
+            }
+            if !b.updateMu.TryLock(){
+                http.Error(w,"Another inspection or update operation is in progress",409)
+                return
+            }
+            defer b.updateMu.Unlock()
+            if b.rec.snapshot().Active {
+                http.Error(w,"Stop recording before starting a native SDK trace",409)
+                return
+            }
+            result,err:=b.traceVueRoute(r.Context())
+            if err!=nil{http.Error(w,err.Error(),503);return}
+            w.Header().Set("Content-Type","application/json")
+            json.NewEncoder(w).Encode(result)
+            return
+        case root + "apk/inspect":
+            if b.adb=="" || b.native!=nil || b.packet!=nil || b.xqp!=nil {
+                http.Error(w,"Vue990 APK inspection requires the LDPlayer bridge source",409)
+                return
+            }
+            if !b.updateMu.TryLock() {
+                http.Error(w,"Another Camera Vault operation is active (possibly a native trace). Start APK inspection only after that operation completes.",409)
+                return
+            }
+            defer b.updateMu.Unlock()
+            if b.rec.snapshot().Active {
+                http.Error(w,"Stop and save recording before inspecting Vue990",409)
+                return
+            }
+            result,err:=inspectInstalledVue990(r.Context(),b.adb)
+            if err!=nil{http.Error(w,err.Error(),503);return}
+            w.Header().Set("Content-Type","application/json")
+            json.NewEncoder(w).Encode(result)
+            return
+        case root + "native/config":
 			if b.native == nil {
 				http.Error(w, "Not in direct mode", 409)
 				return
@@ -257,7 +317,7 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 		w.Write(data)
 	case root + "status":
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"adbFound": b.adb != "", "serial": serial, "direct": b.native != nil, "packet": b.packet != nil})
+		json.NewEncoder(w).Encode(map[string]any{"adbFound": b.adb != "", "serial": serial, "direct": b.native != nil, "packet": b.packet != nil, "xqp":b.xqp!=nil})
 	case root + "native/probe":
 		if b.native == nil || r.Header.Get("X-Camera-Vault") != "capture" {
 			http.Error(w, "Forbidden", 403)
@@ -283,6 +343,17 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 	case root + "record/status":
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(b.rec.snapshot())
+	case root + "protocol/evidence":
+		if b.packet==nil || r.Header.Get("X-Camera-Vault")!="capture" {
+			http.Error(w,"Forbidden",http.StatusForbidden)
+			return
+		}
+		report:=b.packet.evidence.snapshot()
+		b.packet.mu.Lock()
+		report.OriginalVideoActive=len(b.packet.latest)>0&&time.Since(b.packet.last)<3*time.Second
+		b.packet.mu.Unlock()
+		w.Header().Set("Content-Type","application/json")
+		json.NewEncoder(w).Encode(report)
 	case root + "frame":
 		if r.Header.Get("X-Camera-Vault") != "capture" {
 			http.Error(w, "Forbidden", 403)
@@ -313,12 +384,13 @@ func main() {
 	fmt.Println("Jack's Camera Vault v" + version)
 	fmt.Println("1. Direct local camera test (no LDPlayer; experimental)")
 	fmt.Println("2. LDPlayer bridge (recommended for X5)")
-	fmt.Println("3. Original camera frames from an active authorized session (Wireshark/Npcap)")
+	fmt.Println("3. Original frames and automatic protocol evidence from an authorized session (Npcap; no capture file)")
+	fmt.Println("4. Legacy iLnk LAN experiment (this X5 has not replied; no cloud connection)")
 	fmt.Print("Choose [2]: ")
 	choice, _ := input.ReadString('\n')
 	choice = strings.TrimSpace(choice)
-	if choice != "" && choice != "1" && choice != "2" && choice != "3" {
-		fmt.Println("Invalid option. Restart and choose 1, 2 or 3.")
+	if choice != "" && choice != "1" && choice != "2" && choice != "3" && choice != "4" {
+		fmt.Println("Invalid option. Restart and choose 1, 2, 3 or 4.")
 		return
 	}
 	var key [24]byte
@@ -330,6 +402,7 @@ func main() {
 		log.Fatal(e)
 	}
 	b := &bridge{adb: findADB(), host: l.Addr().String(), token: hex.EncodeToString(key[:]), shutdown: make(chan struct{})}
+	if choice=="4"{b.xqp=&xqpSource{};defer b.xqp.stop()}
 	if choice == "1" {
 		c := defaultNative()
 		b.native = &c
@@ -351,7 +424,7 @@ func main() {
 	}
 	url := "http://" + b.host + "/" + b.token + "/"
 	srv := &http.Server{Handler: http.HandlerFunc(b.handler), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 110 * time.Second, IdleTimeout: 20 * time.Second}
-	if b.packet != nil {
+	if b.xqp!=nil {fmt.Println("Legacy iLnk LAN test only: the physical X5 has not answered its discovery request. Use option 3 for original-frame capture with a Vue990 session.")} else if b.packet != nil {
 		fmt.Println("Original-frame mode: open Vue990 live view on a device using this PC's hotspot. No screen capture. Active vendor session still required.")
 	} else if b.native != nil {
 		fmt.Println("Direct local JPEG mode: LDPlayer and Vue990 not used. X5 compatibility unverified.")

@@ -88,7 +88,7 @@ func (r *recorder) start(b *bridge, c crop, interval time.Duration) error {
 	if r.status.Active {
 		return errors.New("Recording already running")
 	}
-	if b.native == nil && b.packet == nil && b.adb == "" && b.run == nil {
+	if b.native == nil && b.packet == nil && b.xqp == nil && b.adb == "" && b.run == nil {
 		return errors.New("ADB not found")
 	}
 	home, e := os.UserHomeDir()

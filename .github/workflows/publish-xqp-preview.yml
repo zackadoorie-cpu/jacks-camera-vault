@@ -1,0 +1,33 @@
+name: Publish experimental XQP2P LAN preview
+on:
+  push:
+    branches: [research/vue990-protocol]
+    paths: ['.github/workflows/publish-xqp-preview.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release
+          github-token: ${{ github.token }}
+          run-id: 46686588364
+      - name: Check exact tested artifact and publish separate prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          test -f JacksCameraVault-v0.7.0-win-x64.exe
+          tag=v0.7.0-xqp-lan.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing prerelease preserved."
+            exit 0
+          fi
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target 094831dcd5940d51fe6e3c240c3b25ad0c016e31 --prerelease --latest=false --title "Camera Vault v0.7.0 — independent XQP2P LAN experiment" --notes "Experimental native Windows camera session based on the XQP2P transport indicated by Vue990's Android library for the X5 camera ID format. Try option 4. No Vue990, LDPlayer, Wireshark or legacy VStarcam ActiveX is used in this mode. The app attempts iLnk LAN discovery on UDP 32108, owner-supplied camera login, video start and native JPEG recording. The actual X5 has NOT been verified to respond to this local protocol subset; it may require signed cloud rendezvous. Do not interpret a no-discovery message as wrong credentials. Go race tests and Windows compilation passed. Stable v0.6.2 is unchanged."

@@ -20,7 +20,7 @@ import (
  "time"
 )
 
-type packetLive struct { mu sync.Mutex; latest []byte; last time.Time; err error; cancel context.CancelFunc; done chan struct{} }
+type packetLive struct { mu sync.Mutex; latest []byte; last time.Time; err error; cancel context.CancelFunc; done chan struct{}; evidence *protocolEvidence }
 
 func findDumpcap() string {
  if runtime.GOOS!="windows" {return ""}
@@ -57,8 +57,8 @@ func openPacketLive(ip netip.Addr) (*packetLive,error) {
  stdout,e:=cmd.StdoutPipe();if e!=nil{cancel();return nil,e}
  cmd.Stderr=io.Discard
  if e=cmd.Start();e!=nil{cancel();return nil,errors.New("Could not start Npcap capture")}
- s:=&packetLive{cancel:cancel,done:make(chan struct{})}
- go func(){defer close(s.done);d:=newPacketDecoder(ip,func(j []byte){s.mu.Lock();s.latest=j;s.last=time.Now();s.mu.Unlock()});err:=decodePacketCapture(stdout,d);if err!=nil{cancel()};wait:=cmd.Wait();s.mu.Lock();defer s.mu.Unlock();s.latest=nil;if ctx.Err()==nil {s.err=fmt.Errorf("Camera capture stopped (%v; %v). Check Wireshark capture access.",err,wait)} else if err!=nil{s.err=errors.New("Camera capture ended; check Npcap permissions and interface")}}()
+ s:=&packetLive{cancel:cancel,done:make(chan struct{}),evidence:newProtocolEvidence()}
+ go func(){defer close(s.done);d:=newPacketDecoder(ip,func(j []byte){s.mu.Lock();s.latest=j;s.last=time.Now();s.mu.Unlock()});d.evidence=s.evidence;err:=decodePacketCapture(stdout,d);if err!=nil{cancel()};wait:=cmd.Wait();s.mu.Lock();defer s.mu.Unlock();s.latest=nil;if ctx.Err()==nil {s.err=fmt.Errorf("Camera capture stopped (%v; %v). Check Wireshark capture access.",err,wait)} else if err!=nil{s.err=errors.New("Camera capture ended; check Npcap permissions and interface")}}()
  return s,nil
 }
 func(s *packetLive) close(){s.cancel();<-s.done}

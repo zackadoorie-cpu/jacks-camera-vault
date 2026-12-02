@@ -1,0 +1,11 @@
+# XQP2P/iLnk standalone LAN attempt
+
+This branch adds a real self-contained UDP transport to Camera Vault. Select option 4, enter your camera's **private hotspot IP**, its **actual camera login credentials**, and confirm ownership. No Vue990, LDPlayer, Wireshark, other desktop client or third-party DLL is used by this mode.
+
+The **actual Vue990 ARM64** `libOKSMARTPPCS.so` contains four independent transport virtual tables. Disassembly of `GetIface` shows default variant V2 when the device identifier does not match its special four-character prefixes and does not contain eight digits. V2 calls `XQP2P_InitializeExt` and `XQP2P_ConnectByServer`. In contrast V1 calls `PPCS_Initialize` (CS2). **Only the camera ID format's digit count and fallback logic were used; do not commit a real camera ID**. This is source-derived evidence that the app uses the XQP2P family for the X5, but it does not prove the camera implements the older locally discoverable iLnk subset.
+
+We independently implemented an iLnk LAN path from the public wire descriptions of the family (see DavidVentura/cam-reverse, without copying software): UDP `LanSearch` (F130) to port 32108, `PunchPkt` (F141), `P2pRdy` (F142), encrypted `ConnectUser` (2010), login reply (2011), `VideoParamSet` (1830), `StartVideo` (1030), DRW acknowledgements and MJPEG packet reassembly. Credentials are memory-only and never logged, committed or persisted. Target must be a private IPv4, explicitly confirmed by owner; no credential guessing or factory-default attempts.
+
+**Tests:** Go synthetic UDP test exercises discovery/login/video-start at the actual wire format. JPEG reassembly, source validation, cryptographic toggle/rotation inverse and packet bounds have unit tests. Physical X5 validation pending. If the screen says no XQP2P LAN discovery response, this means the model requires a *cloud rendezvous or another local dialect*. It does not mean the user entered a wrong password. If it reaches login, the next step is to verify video and recording on the X5 with Vue990 closed.
+
+No old SDK ActiveX runtime is used by this branch. All existing stable modes remain intact. Avoid automatic release or claiming X5 compatibility before physical test.
