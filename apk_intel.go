@@ -63,6 +63,22 @@ func(r *vueAPKIntel)normalize(){
  r.ConnectionOrder="VE-series reference only: create -> set VUID -> connect(126) -> login -> connect(121) -> stream; NOT verified for this X5"
  r.Interpretation="ELF definitions indicate code exposed by a native library; undefined ELF symbols are imports, not implementations. Neither proves which engine your X5 selected. Frida attachment is unsupported in this LDPlayer instance; no live camera login or traffic occurred."
 }
+// Only known SDK API names and known library base names are recorded.
+func recordVueSDKSymbol(report *vueAPKIntel, library string, symbol elf.Symbol){
+ allowedLibrary:=library=="libOKSMARTPPCS.so"||library=="libobject_jni.so"
+ if !allowedLibrary{return}
+ for _,allowed:=range vueExports{
+  if symbol.Name!=allowed{continue}
+  label:=library+": "+allowed
+  if symbol.Section==elf.SHN_UNDEF{
+   report.ImportedSDKSymbols=append(report.ImportedSDKSymbols,label)
+  }else{
+   report.DefinedSDKSymbols=append(report.DefinedSDKSymbols,label)
+   report.ExportedFunctions=append(report.ExportedFunctions,allowed)
+  }
+  return
+ }
+}
 func scanVueZip(reader io.ReaderAt,size int64,report *vueAPKIntel)error{
  if size<1||size>maxVueAPKSize{return errors.New("APK exceeds the safe inspection limit")}
  archive,err:=zip.NewReader(reader,size)
@@ -102,20 +118,8 @@ func scanVueZip(reader io.ReaderAt,size int64,report *vueAPKIntel)error{
    ef,e:=elf.NewFile(bytes.NewReader(data));if e!=nil{continue}
    syms,e:=ef.DynamicSymbols()
    if e==nil{
-    for _,sym:=range syms{
-     for _,allowed:=range vueExports{
-      if sym.Name!=allowed{continue}
-      // An ELF undefined symbol is an imported function, NOT a verified
-      // implementation. The previous report conflated these two.
-      // Names and library bases are strictly from local allowlists.
-      if sym.Section==elf.SHN_UNDEF{
-       report.ImportedSDKSymbols=append(report.ImportedSDKSymbols,name+": "+allowed)
-      }else{
-       report.DefinedSDKSymbols=append(report.DefinedSDKSymbols,name+": "+allowed)
-       report.ExportedFunctions=append(report.ExportedFunctions,allowed)
-      }
-     }
-    }
+    // Undefined dynamic symbols are imported APIs, NOT implementations.
+    for _,sym:=range syms{recordVueSDKSymbol(report,name,sym)}
    }
    ef.Close()
   }
