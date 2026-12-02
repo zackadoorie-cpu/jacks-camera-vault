@@ -113,6 +113,10 @@ func vueSafeDriverState(line string) string {
  switch value {
  case "device-reachable","process-attached","script-loaded",
   "python-frida-missing","device-unreachable","process-attach-failed",
+  "attach-process-gone","attach-enumeration-failed",
+  "attach-permission-denied","attach-timed-out",
+  "attach-emulator-incompatible","attach-transport-lost",
+  "attach-not-supported","attach-unknown",
   "script-load-failed","agent-script-error","bad-arguments",
   "unexpected-driver-error":
   return value
@@ -127,6 +131,22 @@ func vueRouteFailure(states map[string]bool) string {
   return "Frida's Python module was not found in the selected Python installation. The Windows Frida CLI can still be installed; no emulator settings were changed."
  case states["device-unreachable"]:
   return "Frida's Python API could not reach LDPlayer (emulator-5554). The server may have stopped since the last frida-ps check."
+ case states["attach-process-gone"]:
+  return "Vue990 restarted or its process ended between the ADB lookup and Frida attachment. Open Vue990's live view, keep it open, and retry the trace."
+ case states["attach-enumeration-failed"]:
+  return "Frida can reach LDPlayer, but could not verify the running Vue990 process list. This is a Frida device-enumeration issue."
+ case states["attach-permission-denied"]:
+  return "Frida was blocked from attaching to Vue990 by Android process-access restrictions (ptrace or SELinux policy). Root access alone does not guarantee permission; Camera Vault did not change any security settings."
+ case states["attach-timed-out"]:
+  return "Frida timed out attaching to Vue990. The emulator or application may be unresponsive during injection; Camera Vault did not retry or change settings."
+ case states["attach-emulator-incompatible"]:
+  return "Frida reported an Android native-bridge or agent-injection incompatibility while attaching. LDPlayer 14 can run translated ARM libraries; the X5 SDK route remains unresolved."
+ case states["attach-transport-lost"]:
+  return "The Frida connection to LDPlayer closed during Vue990 attachment. This does not establish a camera network failure."
+ case states["attach-not-supported"]:
+  return "Frida rejected the requested Vue990 attachment as unsupported in this emulator configuration."
+ case states["attach-unknown"]:
+  return "Frida reached LDPlayer but returned an unclassified attachment failure. No private exception details were collected; the failure was not caused by a missing Frida CLI."
  case states["process-attach-failed"]:
   return "Frida found LDPlayer but could not attach to the running Vue990 process. This is an attachment failure, not a missing Frida installation."
  case states["script-load-failed"]:
