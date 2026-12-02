@@ -58,9 +58,9 @@ jobs:
           set -euo pipefail
           cd release
           sha256sum -c SHA256SUMS.txt
-          tag=v0.7.0-route-trace.5
+          tag=v0.7.0-route-trace.6
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Existing immutable research prerelease preserved."
             exit 0
           fi
-          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 SDK runtime trace research" --notes "Research-only preview. Option 2 adds an explicitly authorized read-only Vue990 SDK runtime trace that reports allowlisted native call names and protocol-family candidates only, with no raw device IDs, passwords or session strings. Uses structured Frida Python API rather than an interactive CLI, preserving strict event redaction and distinguishing attachment, script-load and hook-availability failures. Reuses the existing Frida Python package and compatible emulator server; installs nothing automatically. Reopen camera feed while tracing to trigger the connection. Standalone authentication or video NOT implemented or verified; stable v0.6.2 unchanged."
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 SDK runtime trace research" --notes "Research-only preview. Option 2 adds an explicitly authorized read-only Vue990 SDK runtime trace that reports allowlisted native call names and protocol-family candidates only, with no raw device IDs, passwords or session strings. Uses structured Frida Python API; checks Vue990 PID freshness and classifies permission, timeout, emulator translation, and transport failures without displaying sensitive exception content. Reuses the existing Frida Python package and compatible emulator server; installs nothing automatically. Reopen camera feed while tracing to trigger the connection. Standalone authentication or video NOT implemented or verified; stable v0.6.2 unchanged."
