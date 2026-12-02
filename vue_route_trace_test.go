@@ -69,7 +69,7 @@ func TestFindVueFridaFromPythonUserScripts(t *testing.T) {
 }
 
 func TestVueDriverStateWhitelist(t *testing.T){
- for _,state:=range []string{"script-loaded","process-attached","device-unreachable","agent-script-error","process-attach-failed","attach-process-gone","attach-enumeration-failed","attach-permission-denied","attach-timed-out","attach-emulator-incompatible","attach-transport-lost","attach-not-supported","attach-unknown"}{
+ for _,state:=range []string{"script-loaded","process-attached","device-unreachable","agent-script-error","process-attach-failed","attach-process-gone","attach-enumeration-failed","attach-permission-denied","attach-timed-out","attach-emulator-incompatible","attach-transport-lost","attach-not-supported","attach-unknown","attach-realm-native","attach-realm-emulated","attach-native-unsupported","attach-both-realms-unsupported","attach-emulated-permission-denied","attach-emulated-timed-out","attach-emulated-failed"}{
   if got:=vueSafeDriverState("X5STATE:"+state);got!=state{t.Errorf("rejected known state %q got %q",state,got)}
  }
  for _,value:=range []string{
@@ -98,6 +98,10 @@ func TestVueTraceFailureSpecificity(t *testing.T){
   {"attach-transport-lost","connection to LDPlayer closed"},
   {"attach-not-supported","unsupported"},
   {"attach-unknown","unclassified attachment failure"},
+  {"attach-both-realms-unsupported","both native and emulated"},
+  {"attach-emulated-permission-denied","blocked by Android process permissions"},
+  {"attach-emulated-timed-out","emulated fallback timed out"},
+  {"attach-emulated-failed","emulated fallback failed"},
  }
  for _,test:=range inputs{
   text:=vueRouteFailure(map[string]bool{test.state:true})
