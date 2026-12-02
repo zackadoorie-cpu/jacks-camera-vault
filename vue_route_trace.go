@@ -35,6 +35,7 @@ var vueRouteAllowed=map[string]map[string]bool{
  "secondary":{"present-17-byte-ID":true},
  "call":{"client-set-vuid":true,"jni-create":true,"jni-login":true,"jni-connect-126":true,"jni-connect-121":true,"jni-connect-other":true},
  "transport":{"PPCS_ConnectByServer called":true,"HLP2P_ConnectByServer called":true,"XQP2P_ConnectByServer called":true},
+ "status":{"no-usable-export":true},
 }
 func vueSafeTraceEvent(line string)(vueRouteFinding,bool){
  if len(line)>8192{return vueRouteFinding{},false}
