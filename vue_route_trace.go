@@ -1,7 +1,6 @@
 package main
 
 import (
- "bufio"
  "context"
  "embed"
  "encoding/json"
@@ -15,8 +14,8 @@ import (
  "time"
 )
 
-//go:embed vue990_route_agent.js
-var vueRouteAgent embed.FS
+//go:embed vue990_route_agent.js vue990_route_driver.py
+var vueRouteAssets embed.FS
 
 // Reports only strict allowlisted native-call names and coarse SDK family
 // labels. It never prints source IDs, passwords, tokens or network traffic.
@@ -90,88 +89,131 @@ func locateVueFrida(override,appData,localAppData string,lookPath func(string)(s
  }
  return ""
 }
+// findVuePython prefers the 'py' launcher, which selects the user's own
+// Python installation (the same one used for 'py -m pip install frida-tools').
+func findVuePython() string {
+ for _,name:=range []string{"py.exe","py","python.exe","python"}{
+  if path,err:=exec.LookPath(name);err==nil{return path}
+ }
+ if local:=os.Getenv("LOCALAPPDATA");local!=""{
+  files,_:=filepath.Glob(filepath.Join(local,"Programs","Python","Python*","python.exe"))
+  for i:=len(files)-1;i>=0;i--{
+   if st,err:=os.Stat(files[i]);err==nil&&!st.IsDir(){return files[i]}
+  }
+ }
+ return ""
+}
+
+// The driver reports strictly enumerated status codes; never display Frida
+// errors or stdout values that might contain the user's private device IDs.
+func vueSafeDriverState(line string) string {
+ if len(line)>128||!strings.HasPrefix(line,"X5STATE:"){return ""}
+ value:=strings.TrimPrefix(line,"X5STATE:")
+ switch value {
+ case "device-reachable","process-attached","script-loaded",
+  "python-frida-missing","device-unreachable","process-attach-failed",
+  "script-load-failed","agent-script-error","bad-arguments",
+  "unexpected-driver-error":
+  return value
+ default:
+  return ""
+ }
+}
+
+func vueRouteFailure(states map[string]bool) string {
+ switch {
+ case states["python-frida-missing"]:
+  return "Frida's Python module was not found in the selected Python installation. The Windows Frida CLI can still be installed; no emulator settings were changed."
+ case states["device-unreachable"]:
+  return "Frida's Python API could not reach LDPlayer (emulator-5554). The server may have stopped since the last frida-ps check."
+ case states["process-attach-failed"]:
+  return "Frida found LDPlayer but could not attach to the running Vue990 process. This is an attachment failure, not a missing Frida installation."
+ case states["script-load-failed"]:
+  return "Frida attached to Vue990 but rejected or could not load the trace script. No camera login was attempted."
+ case states["agent-script-error"]:
+  return "Frida attached to Vue990 but the trace agent reported a JavaScript runtime error. This is a tracer compatibility issue."
+ case states["unexpected-driver-error"]:
+  return "The trace driver encountered an internal error after starting; no raw application data was displayed."
+ case states["bad-arguments"]:
+  return "The trace driver's inputs were rejected; the camera and its credentials were not touched."
+ case states["script-loaded"]:
+  return "Frida attached to Vue990 and loaded the trace script, but the native SDK library or its hooks were not available during this session. Open the live view in Vue990 and try the trace again."
+ case states["process-attached"]:
+  return "Frida attached to Vue990, but the tracing script never reached its loaded state."
+ case states["device-reachable"]:
+  return "Frida reached LDPlayer, but Vue990 attachment was not confirmed."
+ default:
+  return "The Frida Python trace exited without a recognizable status. Camera Vault did not capture any device identifiers."
+ }
+}
+
 func (b *bridge)traceVueRoute(ctx context.Context)(vueRouteReport,error){
  report:=vueRouteReport{
   Session:"not-started",
   SDKRoute:"unresolved",
   Events:[]vueRouteFinding{},
-  Interpretation:"Runtime evidence is sanitized. A candidate SDK family or native call does not confirm successful X5 authentication or independent video.",
+  Interpretation:"This report lists only allowlisted native-call labels. A candidate SDK family or a transport entry does not prove successful X5 login or independent video.",
  }
  if b.adb==""{return report,errors.New("LDPlayer ADB is unavailable")}
- frida:=findVueFrida()
- if frida==""{return report,errors.New("Frida CLI not found on this PC. This optional native trace requires Frida on Windows and a matching Frida server inside LDPlayer. Nothing was installed or changed.")}
- ctx,cancel:=context.WithTimeout(ctx,35*time.Second)
+ if findVueFrida()==""{
+  return report,errors.New("Frida CLI was not found in PATH or the installed Python user Scripts directories")
+ }
+ python:=findVuePython()
+ if python==""{
+  return report,errors.New("Python was not found. The native trace uses the Python installation that already has Frida 17 installed")
+ }
+ ctx,cancel:=context.WithTimeout(ctx,42*time.Second)
  defer cancel()
  lookup:=exec.CommandContext(ctx,b.adb,"-s",serial,"shell","pidof",pkg)
  hide(lookup)
- output,e:=lookup.Output()
- if e!=nil{return report,errors.New("Vue990 is not running inside LDPlayer; open its live camera view first")}
- pid,e:=vueTracePID(string(output))
- if e!=nil{return report,e}
- agent,e:=vueRouteAgent.ReadFile("vue990_route_agent.js")
- if e!=nil{return report,errors.New("Embedded Vue990 trace agent is missing")}
- f,e:=os.CreateTemp("","camera-vault-vue990-route-*.js")
- if e!=nil{return report,errors.New("Could not prepare private trace agent")}
- filename:=f.Name()
- defer os.Remove(filename)
- if _,e=f.Write(agent);e!=nil{f.Close();return report,errors.New("Could not prepare private trace agent")}
- if e=f.Close();e!=nil{return report,errors.New("Could not prepare private trace agent")}
- // Pin both ADB and Frida to the same emulator. Never attach by an
- // ambiguous USB-device selector or to an arbitrary user's process.
- cmd:=exec.CommandContext(ctx,frida,"-D",serial,"-p",pid,"-l",filepath.Clean(filename),"--runtime=v8")
+ output,err:=lookup.Output()
+ if err!=nil{return report,errors.New("Vue990 is not running inside LDPlayer. Open the live view and retry")}
+ pid,err:=vueTracePID(string(output))
+ if err!=nil{return report,err}
+ folder,err:=os.MkdirTemp("","camera-vault-vue990-trace-")
+ if err!=nil{return report,errors.New("Cannot prepare a temporary read-only trace")}
+ defer os.RemoveAll(folder)
+ agent,err:=vueRouteAssets.ReadFile("vue990_route_agent.js")
+ if err!=nil{return report,errors.New("Embedded trace agent missing")}
+ driver,err:=vueRouteAssets.ReadFile("vue990_route_driver.py")
+ if err!=nil{return report,errors.New("Embedded Frida Python driver missing")}
+ agentPath:=filepath.Join(folder,"agent.js")
+ driverPath:=filepath.Join(folder,"trace_driver.py")
+ if os.WriteFile(agentPath,agent,0600)!=nil||os.WriteFile(driverPath,driver,0600)!=nil{
+  return report,errors.New("Cannot prepare private trace files")
+ }
+ cmd:=exec.CommandContext(ctx,python,"-u",driverPath,serial,pid,agentPath)
  hide(cmd)
- stdout,e:=cmd.StdoutPipe()
- if e!=nil{return report,errors.New("Could not read native route trace")}
- cmd.Stderr=io.Discard // never expose arbitrary Frida errors with possible IDs
- stdin,stdinWriter:=io.Pipe()
- cmd.Stdin=stdin // Frida interactive CLI should not see premature EOF
- defer func(){stdinWriter.Close();stdin.Close()}()
- if e=cmd.Start();e!=nil{return report,errors.New("Frida did not start. Check its installation")}
- events:=make(chan vueRouteFinding,128)
- done:=make(chan struct{})
- go func(){
-  defer close(done)
-  scanner:=bufio.NewScanner(stdout)
-  scanner.Buffer(make([]byte,1024),16384)
-  for scanner.Scan(){
-   if finding,ok:=vueSafeTraceEvent(scanner.Text());ok{
-    select{case events<-finding:default:}
-   }
-  }
- }()
- timer:=time.NewTimer(30*time.Second)
- defer timer.Stop()
- finished:=false
- for !finished{
-  select{
-  case finding:=<-events:
-   if len(report.Events)<60{report.Events=append(report.Events,finding)}
-  case <-done:finished=true
-  case <-timer.C:finished=true
-  case <-ctx.Done():finished=true
+ cmd.Stderr=io.Discard // Never forward arbitrary traceback or attached-app data.
+ raw,runErr:=cmd.Output()
+ if ctx.Err()!=nil{
+  return report,errors.New("The native trace exceeded its safety deadline. Frida will be detached and no camera settings were changed")
+ }
+ states:=map[string]bool{}
+ sawReady:=false
+ noExports:=false
+ for _,line:=range strings.Split(string(raw),"\n"){
+  line=strings.TrimSpace(line)
+  if code:=vueSafeDriverState(line);code!=""{states[code]=true}
+  if event,ok:=vueSafeTraceEvent(line);ok{
+   if event.Kind=="ready"{sawReady=true}
+   if event.Kind=="status"&&event.Value=="no-usable-export"{noExports=true}
+   if len(report.Events)<60{report.Events=append(report.Events,event)}
+   if event.Kind=="primary"&&event.Value!="unreadable"{report.SDKRoute=event.Value}
   }
  }
- if cmd.Process!=nil{_ = cmd.Process.Kill()}
- // Release the Go stdin copy goroutine before Wait; leaving io.Pipe open
- // can otherwise deadlock after the Frida process terminates.
- stdinWriter.Close()
- stdin.Close()
- _=cmd.Wait()
- select{case <-done:case <-time.After(time.Second):}
- for {
-  select{
-  case finding:=<-events:
-   if len(report.Events)<60{report.Events=append(report.Events,finding)}
-  default:goto drained
+ if !sawReady{
+  if noExports{
+   return report,errors.New("Frida loaded the SDK library but could not install a native hook on its exported functions. This is a trace-agent compatibility issue, not a camera-network issue")
   }
+  return report,errors.New(vueRouteFailure(states))
  }
-drained:
- ready:=false
- for _,finding:=range report.Events{
-  if finding.Kind=="ready"{ready=true}
-  if finding.Kind=="primary"&&finding.Value!="unreadable"{report.SDKRoute=finding.Value}
+ if runErr!=nil{
+  return report,errors.New("The Frida trace attached and installed hooks, but exited unexpectedly before its observation window finished")
  }
- if !ready{return report,errors.New("Frida could not install the Vue990 hooks. Check that Frida server is running inside LDPlayer and matches the Windows Frida version. No credentials were accessed or changed.")}
  report.Session="completed"
+ if report.SDKRoute=="unresolved"{
+  report.Interpretation="Frida hooks were installed, but Vue990 did not invoke an observed SDK creation routine during this session. Reopen the camera live feed to cause a new connection. No account data was accessed."
+ }
  return report,nil
 }
