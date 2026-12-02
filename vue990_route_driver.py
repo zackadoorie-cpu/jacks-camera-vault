@@ -134,12 +134,38 @@ def main():
         state("attach-enumeration-failed")
         return 5
 
+    # The caller explicitly authorized tracing the Vue990 process only.
+    # Some LDPlayer Android 14 apps host ARM code in a translated realm.
+    # Retry once with Frida's documented emulated realm ONLY when the native
+    # attach was explicitly classified as unsupported. No spawn, root changes,
+    # package modification, firmware access, or other process is involved.
     try:
         session = device.attach(int(pid_text), realm="native")
-        state("process-attached")
+        state("attach-realm-native")
     except Exception as exc:
-        state(classify_attach_error(exc))
-        return 5
+        primary = classify_attach_error(exc)
+        if primary not in ("attach-not-supported", "attach-emulator-incompatible"):
+            state(primary)
+            return 5
+        state("attach-native-unsupported")
+        try:
+            session = device.attach(int(pid_text), realm="emulated")
+            state("attach-realm-emulated")
+        except Exception as emulated_exc:
+            secondary = classify_attach_error(emulated_exc)
+            if secondary in ("attach-not-supported", "attach-emulator-incompatible"):
+                state("attach-both-realms-unsupported")
+            elif secondary == "attach-process-gone":
+                state("attach-process-gone")
+            elif secondary == "attach-permission-denied":
+                state("attach-emulated-permission-denied")
+            elif secondary == "attach-timed-out":
+                state("attach-emulated-timed-out")
+            else:
+                state("attach-emulated-failed")
+            return 5
+
+    state("process-attached")
 
     script = None
     try:
