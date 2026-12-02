@@ -48,5 +48,47 @@ class SanitizedMessageTests(unittest.TestCase):
         self.assertEqual(self.collect({"type": "send", "payload": {"kind": "status", "value": "arbitrary error from device"}}), "")
 
 
+
+class AttachClassificationTests(unittest.TestCase):
+    def make_exception(self, kind, details):
+        cls = type(kind, (Exception,), {})
+        return cls(details)
+
+    def test_permission_and_pid_restarts_are_distinct(self):
+        cases = (
+            ("PermissionDeniedError", "unable to access process with pid 1234", "attach-permission-denied"),
+            ("PermissionDeniedError", "PTRACE_ATTACH failed", "attach-permission-denied"),
+            ("RuntimeError", "PTRACE_ATTACH operation not permitted", "attach-permission-denied"),
+            ("ProcessNotFoundError", "No such process 1234", "attach-process-gone"),
+            ("RuntimeError", "No such process 1234", "attach-process-gone"),
+            ("TimedOutError", "injector timed out", "attach-timed-out"),
+            ("TransportError", "the connection was lost", "attach-transport-lost"),
+            ("NotSupportedError", "incompatible native process", "attach-not-supported"),
+            ("RuntimeError", "process is not using emulation", "attach-emulator-incompatible"),
+            ("RuntimeError", "unable to inject library into target", "attach-emulator-incompatible"),
+            ("UnexpectedError", "private-uid=EXAMPLE12345, session-token=ABC", "attach-unknown"),
+        )
+        for kind, details, expected in cases:
+            with self.subTest(kind=kind, details=details):
+                actual = driver.classify_attach_error(self.make_exception(kind, details))
+                self.assertEqual(actual, expected)
+                self.assertNotIn("1234", actual)
+                self.assertNotIn("private-uid", actual)
+                self.assertNotIn("session-token", actual)
+                self.assertNotIn("ABC", actual)
+
+    def test_exception_details_are_not_printed(self):
+        secret = "my-private-camera-id-98765"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            result = driver.classify_attach_error(
+                self.make_exception("UnknownFridaError", "system fault " + secret)
+            )
+            driver.state(result)
+        self.assertEqual(result, "attach-unknown")
+        self.assertEqual(out.getvalue(), "X5STATE:attach-unknown\\n".replace("\\n", "\n"))
+        self.assertNotIn(secret, out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
