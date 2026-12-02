@@ -14,6 +14,7 @@ func TestVueRouteEventAllowlist(t *testing.T) {
   "[Local::Vue990] X5ROUTE:{\"kind\":\"primary\",\"value\":\"V2/XQP2P candidate\"}",
   "X5ROUTE:{\"kind\":\"transport\",\"value\":\"PPCS_ConnectByServer called\"}",
   "X5ROUTE:{\"kind\":\"call\",\"value\":\"jni-connect-126\"}",
+  "X5ROUTE:{\"kind\":\"status\",\"value\":\"no-usable-export\"}",
  }
  for _,s:=range accepted{if _,ok:=vueSafeTraceEvent(s);!ok{t.Fatalf("rejected allowable finding %s",s)}}
  denied:=[]string{
@@ -64,5 +65,35 @@ func TestFindVueFridaFromPythonUserScripts(t *testing.T) {
  }
  if found:=locateVueFrida("",roaming,local,func(string)(string,error){return exe,nil});found!=exe{
   t.Fatalf("valid PATH CLI should win, got %q",found)
+ }
+}
+
+func TestVueDriverStateWhitelist(t *testing.T){
+ for _,state:=range []string{"script-loaded","process-attached","device-unreachable","agent-script-error","process-attach-failed"}{
+  if got:=vueSafeDriverState("X5STATE:"+state);got!=state{t.Errorf("rejected known state %q got %q",state,got)}
+ }
+ for _,value:=range []string{
+  "password:supersecret",
+  "X5STATE:token-secret",
+  "X5STATE:script-loaded\nX5STATE:bad",
+  "X5STATE:script-loaded 127.0.0.1",
+  "DEBUG:script-loaded",
+ }{
+  if got:=vueSafeDriverState(value);got!=""{t.Errorf("accepted arbitrary driver data %q",value)}
+ }
+}
+func TestVueTraceFailureSpecificity(t *testing.T){
+ inputs:=[]struct{state,contains string}{
+  {"device-unreachable","could not reach LDPlayer"},
+  {"process-attach-failed","could not attach"},
+  {"script-load-failed","trace script"},
+  {"agent-script-error","JavaScript runtime error"},
+  {"script-loaded","SDK library or its hooks"},
+  {"python-frida-missing","Python module"},
+ }
+ for _,test:=range inputs{
+  text:=vueRouteFailure(map[string]bool{test.state:true})
+  if !strings.Contains(text,test.contains){t.Errorf("%s: bad classification %q",test.state,text)}
+  if strings.Contains(text,"uid="){t.Errorf("unsafe raw data in %s",test.state)}
  }
 }
