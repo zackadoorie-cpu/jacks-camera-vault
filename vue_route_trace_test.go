@@ -69,7 +69,7 @@ func TestFindVueFridaFromPythonUserScripts(t *testing.T) {
 }
 
 func TestVueDriverStateWhitelist(t *testing.T){
- for _,state:=range []string{"script-loaded","process-attached","device-unreachable","agent-script-error","process-attach-failed"}{
+ for _,state:=range []string{"script-loaded","process-attached","device-unreachable","agent-script-error","process-attach-failed","attach-process-gone","attach-enumeration-failed","attach-permission-denied","attach-timed-out","attach-emulator-incompatible","attach-transport-lost","attach-not-supported","attach-unknown"}{
   if got:=vueSafeDriverState("X5STATE:"+state);got!=state{t.Errorf("rejected known state %q got %q",state,got)}
  }
  for _,value:=range []string{
@@ -90,6 +90,14 @@ func TestVueTraceFailureSpecificity(t *testing.T){
   {"agent-script-error","JavaScript runtime error"},
   {"script-loaded","SDK library or its hooks"},
   {"python-frida-missing","Python module"},
+  {"attach-process-gone","restarted or its process ended"},
+  {"attach-enumeration-failed","could not verify"},
+  {"attach-permission-denied","process-access restrictions"},
+  {"attach-timed-out","timed out"},
+  {"attach-emulator-incompatible","native-bridge"},
+  {"attach-transport-lost","connection to LDPlayer closed"},
+  {"attach-not-supported","unsupported"},
+  {"attach-unknown","unclassified attachment failure"},
  }
  for _,test:=range inputs{
   text:=vueRouteFailure(map[string]bool{test.state:true})
