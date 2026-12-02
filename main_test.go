@@ -80,3 +80,19 @@ func TestAPKInspectEndpointGuard(t *testing.T) {
  b.handler(w,req)
  if w.Code!=409{t.Fatalf("Disabled mode must fail: %d",w.Code)}
 }
+
+func TestVueRouteTraceRequiresExplicitOwnership(t *testing.T){
+ b:=bridge{host:"127.0.0.1:1234",token:"secret",adb:"not-real"}
+ u:="http://127.0.0.1:1234/secret/route/trace"
+ for _,tc:=range []struct{body string;header string;want int}{
+  {`{"authorized":true}`,"",403},
+  {`{"authorized":false}`,"capture",400},
+  {`{}`,"capture",400},
+ }{
+  req:=httptest.NewRequest("POST",u,strings.NewReader(tc.body))
+  if tc.header!=""{req.Header.Set("X-Camera-Vault",tc.header)}
+  w:=httptest.NewRecorder()
+  b.handler(w,req)
+  if w.Code!=tc.want{t.Fatalf("got %d want %d: %s",w.Code,tc.want,w.Body.String())}
+ }
+}

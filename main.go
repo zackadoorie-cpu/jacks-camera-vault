@@ -173,7 +173,31 @@ func (b *bridge) handler(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type","application/json")
 			json.NewEncoder(w).Encode(map[string]string{"status":b.xqp.status()})
 			return
-		case root + "apk/inspect":
+		case root + "route/trace":
+            if b.adb=="" || b.native!=nil || b.packet!=nil || b.xqp!=nil {
+                http.Error(w,"Vue990 runtime trace requires LDPlayer bridge mode",409)
+                return
+            }
+            var request struct {Authorized bool `json:"authorized"`}
+            if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,512)).Decode(&request);err!=nil||!request.Authorized {
+                http.Error(w,"Confirm that you own and are authorized to inspect this Vue990 camera",400)
+                return
+            }
+            if !b.updateMu.TryLock(){
+                http.Error(w,"Another inspection or update operation is in progress",409)
+                return
+            }
+            defer b.updateMu.Unlock()
+            if b.rec.snapshot().Active {
+                http.Error(w,"Stop recording before starting a native SDK trace",409)
+                return
+            }
+            result,err:=b.traceVueRoute(r.Context())
+            if err!=nil{http.Error(w,err.Error(),503);return}
+            w.Header().Set("Content-Type","application/json")
+            json.NewEncoder(w).Encode(result)
+            return
+        case root + "apk/inspect":
             if b.adb=="" || b.native!=nil || b.packet!=nil || b.xqp!=nil {
                 http.Error(w,"Vue990 APK inspection requires the LDPlayer bridge source",409)
                 return
