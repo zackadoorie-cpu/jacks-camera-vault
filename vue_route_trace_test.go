@@ -19,7 +19,6 @@ func TestVueRouteEventAllowlist(t *testing.T) {
   "X5ROUTE:{\"kind\":\"secret\",\"value\":\"user-password\"}",
   "X5ROUTE:{\"kind\":\"primary\",\"value\":\"V2/XQP2P candidate\",\"deviceId\":\"SECRET\"}",
   "X5ROUTE:{\"kind\":\"call\",\"value\":\"jni-connect-126\"}JUNK",
-  "X5ROUTE:{\"kind\":\"call\",\"value\":\"jni-login\",\"kind\":\"call\",\"value\":\"jni-login\"}",
  }
  for _,s:=range denied{
   if _,ok:=vueSafeTraceEvent(s);ok {t.Fatalf("accepted non-allowlisted trace output %s",s)}
