@@ -58,9 +58,9 @@ jobs:
           set -euo pipefail
           cd release
           sha256sum -c SHA256SUMS.txt
-          tag=v0.7.0-route-trace.7
+          tag=v0.7.0-offline-sdk.8
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Existing immutable research prerelease preserved."
             exit 0
           fi
-          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 SDK runtime trace research" --notes "Research-only preview. Option 2 adds an explicitly authorized read-only Vue990 SDK runtime trace that reports allowlisted native call names and protocol-family candidates only, with no raw device IDs, passwords or session strings. Uses structured Frida Python API; checks Vue990 PID freshness, attempts the documented emulated Frida realm once if native attachment is unsupported, and reports safe APK SDK library ABI labels without displaying IDs or secrets. Reuses the existing Frida Python package and compatible emulator server; installs nothing automatically. Reopen camera feed while tracing to trigger the connection. Standalone authentication or video NOT implemented or verified; stable v0.6.2 unchanged."
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 offline SDK analysis research" --notes "Research-only preview. LDPlayer 14 rejected native and emulated Frida attachment for this Vue990 instance; no further same-environment trace retries recommended. Offline APK inspection now distinguishes allowlisted ELF-defined SDK functions from imported functions and reports native library ABIs. Both research buttons are serialized; an unsupported trace is disabled for the session and APK inspection remains usable. No IDs, passwords, raw APKs or session strings are uploaded. X5 SDK route and independent video are still UNVERIFIED. Stable v0.6.2 unchanged."
