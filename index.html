@@ -39,19 +39,44 @@ $('apkInspect').onclick=async()=>{
 };
 $('routeTrace').onclick=async()=>{
  if(!$('routeOwn').checked){$('routeTraceResult').textContent='Confirm camera ownership before attaching to Vue990.';return;}
- const button=$('routeTrace');button.disabled=true;
- $('routeTraceResult').textContent='Tracing authorized Vue990 SDK calls. Reopen the camera live view inside LDPlayer so Vue990 reconnects. The trace reports only allowed API names and SDK family candidates.';
+ const button=$('routeTrace');
+ const panel=$('routeTraceResult');
+ const controller=new AbortController();
+ let elapsed=0;
+ let timedOut=false;
+ button.disabled=true;
+ const status=()=>{
+  panel.textContent='Trace in progress ('+elapsed+'s)\n'+
+   'Reopen the X5 live view in Vue990 to trigger a new connection.\n'+
+   'This is a progress message, not the report. The report or a specific error will replace it automatically.';
+ };
+ status();
+ const ticker=setInterval(()=>{elapsed++;status();},1000);
+ const deadline=setTimeout(()=>{timedOut=true;controller.abort();},45000);
  try{
-  const r=await fetch('route/trace',{method:'POST',headers:{'X-Camera-Vault':'capture','Content-Type':'application/json'},body:JSON.stringify({authorized:true})});
+  const r=await fetch('route/trace',{
+   method:'POST',
+   headers:{'X-Camera-Vault':'capture','Content-Type':'application/json'},
+   body:JSON.stringify({authorized:true}),
+   signal:controller.signal
+  });
   if(!r.ok)throw new Error((await r.text()).trim());
   const report=await r.json();
   const events=(report.events||[]).map(x=>x.kind+': '+x.value);
-  $('routeTraceResult').textContent='Runtime trace: '+report.session+
+  panel.textContent='Runtime trace: '+report.session+
    '\nSDK routing candidate: '+report.sdkRoute+
-   '\nObserved calls:\n'+(events.join('\n')||'No camera connection calls while tracing')+
+   '\nObserved calls:\n'+(events.join('\n')||'No native connection calls were observed in this session')+
    '\n'+report.interpretation;
- }catch(e){$('routeTraceResult').textContent=e.message+'\nNo change was made to your camera or its credentials.';}
- finally{button.disabled=false;}
+ }catch(e){
+  panel.textContent=(timedOut||e.name==='AbortError'
+   ? 'TRACE TIMEOUT: the native trace did not return a report. The request has been cancelled. Report this exact message; do not repeat camera or Frida installation tests.'
+   : 'TRACE ERROR: '+e.message)+
+   '\nYour camera settings and credentials were not modified.';
+ }finally{
+  clearInterval(ticker);
+  clearTimeout(deadline);
+  button.disabled=false;
+ }
 };
 async function xqpRequest(path,config){const response=await fetch(path,{method:'POST',headers:{'X-Camera-Vault':'capture','Content-Type':'application/json'},body:JSON.stringify(config||{})});if(!response.ok)throw new Error((await response.text()).trim());return response.json();}
 $('xqpDisconnect').onclick=async()=>{recBusy=true;stop();controls();try{await xqpRequest('xqp/stop');xqpStarted=false;clearFrame();status('Camera disconnected');}catch(e){status(e.message,'error');}finally{recBusy=false;controls();}};
