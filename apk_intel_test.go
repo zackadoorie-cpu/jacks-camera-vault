@@ -18,6 +18,10 @@ func TestVueAPKStaticSignalsNoIdentifiers(t *testing.T){
  report.normalize()
  if report.APKParts!=1||report.ActualSDKRoute!="unresolved"{t.Fatalf("Wrong classification: %+v",report)}
  if len(report.Libraries)!=2||len(report.StaticMarkers)<4{t.Fatalf("Missing routing markers: %+v",report)}
+ if len(report.LibraryABIs)!=2{t.Fatalf("Missing safe ABI reporting: %+v",report)}
+ for _,abi:=range report.LibraryABIs{
+  if !strings.Contains(abi,"arm64-v8a")||strings.Contains(abi,"PRIVATE")||strings.Contains(abi,"PASSWORD"){t.Fatalf("Wrong or private ABI entry: %q",abi)}
+ }
  raw:=strings.Join(append(append([]string{},report.StaticMarkers...),report.ExportedFunctions...)," ")
  if strings.Contains(raw,"PRIVATE")||strings.Contains(raw,"SECRETCAMERA")||strings.Contains(raw,"PASSWORD"){t.Fatal("Leaks private values")}
 }
