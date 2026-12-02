@@ -56,9 +56,9 @@ jobs:
           set -euo pipefail
           cd release
           sha256sum -c SHA256SUMS.txt
-          tag=v0.7.0-route-trace.3
+          tag=v0.7.0-route-trace.4
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Existing immutable research prerelease preserved."
             exit 0
           fi
-          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 SDK runtime trace research" --notes "Research-only preview. Option 2 adds an explicitly authorized read-only Vue990 SDK runtime trace that reports allowlisted native call names and protocol-family candidates only, with no raw device IDs, passwords or session strings. Requires external Frida CLI on Windows and a matching Frida server inside LDPlayer, neither installed automatically. Reopen camera feed while tracing to trigger the connection. Standalone authentication or video NOT implemented or verified; stable v0.6.2 unchanged."
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 SDK runtime trace research" --notes "Research-only preview. Option 2 adds an explicitly authorized read-only Vue990 SDK runtime trace that reports allowlisted native call names and protocol-family candidates only, with no raw device IDs, passwords or session strings. Automatically discovers Frida CLI in standard per-user Python Scripts directories as well as PATH and explicit configuration; requires a matching Frida server inside LDPlayer, which is not installed automatically. Reopen camera feed while tracing to trigger the connection. Standalone authentication or video NOT implemented or verified; stable v0.6.2 unchanged."
