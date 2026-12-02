@@ -35,10 +35,10 @@ func TestVuePMPathsValidation(t *testing.T){
 func TestVueELFDefinedVersusImportedSDKSymbols(t *testing.T){
  var report vueAPKIntel
  recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"PPCS_ConnectByServer",Section:elf.SHN_UNDEF})
- recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"HLP2P_ConnectByServer",Section:elf.SHN_TEXT})
- recordVueSDKSymbol(&report,"libobject_jni.so",elf.Symbol{Name:"client_create",Section:elf.SHN_TEXT})
- recordVueSDKSymbol(&report,"libunknown.so",elf.Symbol{Name:"XQP2P_ConnectByServer",Section:elf.SHN_TEXT})
- recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"SECRET-camera-uid",Section:elf.SHN_TEXT})
+ recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"HLP2P_ConnectByServer",Section:elf.SectionIndex(1)})
+ recordVueSDKSymbol(&report,"libobject_jni.so",elf.Symbol{Name:"client_create",Section:elf.SectionIndex(1)})
+ recordVueSDKSymbol(&report,"libunknown.so",elf.Symbol{Name:"XQP2P_ConnectByServer",Section:elf.SectionIndex(1)})
+ recordVueSDKSymbol(&report,"libOKSMARTPPCS.so",elf.Symbol{Name:"SECRET-camera-uid",Section:elf.SectionIndex(1)})
  report.normalize()
  if len(report.ImportedSDKSymbols)!=1||report.ImportedSDKSymbols[0]!="libOKSMARTPPCS.so: PPCS_ConnectByServer" {
   t.Fatalf("Undefined symbols must only appear as imports: %+v",report)
