@@ -68,3 +68,10 @@ The new experimental tracer uses the owner's existing Python installation and Fr
 The Python driver emits only strict X5STATE diagnostic enum codes and allowlisted X5ROUTE kind/value pairs. Neither arbitrary Frida errors, native pointers, user IDs, credentials, network addresses nor raw application data are returned. Go independently validates the returned events and distinguishes emulator reachability, process attachment, script loading, hook installation and timeout. Python unit tests exercise suppression of raw private fields and error messages.
 
 This change is to the trace instrumentation only. The actual physical X5 SDK family, authenticated route, VE-series handshake applicability and independent video remain UNVERIFIED until a validated native trace and real-device test.
+
+
+## LDPlayer Android 14 attach diagnostics
+
+The installed Frida 17.30.0 client successfully listed Vue990 on emulator-5554 via frida-ps, but an initial direct Python API attachment failed before any JavaScript hooks loaded. This establishes that *device enumeration works*, not that ptrace injection works. A known upstream Frida issue (frida/frida#3814, October-November 2026) describes LDPlayer 14/Android 14/libhoudini translation problems, but its details do not establish the cause of this specific Vue990 failure.
+
+The read-only trace driver now validates that the requested Vue990 PID still appears in Frida's device process list. It requests only the native Frida realm, and classifies attachment exceptions using an allowlist without revealing raw error strings: vanished/restarted PID, process access restrictions, injection timeout, native-bridge incompatibility, Frida transport loss, unsupported operation or unknown error. This does not weaken SELinux or ptrace policy, install a gadget, spawn a second app instance, access credentials or request camera network connections. Until the user reports a new classified result, the underlying attachment failure remains unresolved.
