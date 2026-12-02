@@ -1,0 +1,64 @@
+name: Publish Vue990 sanitized SDK runtime trace research preview
+on:
+  push:
+    branches: [research/vue990-protocol]
+    paths:
+      - '.github/workflows/publish-vue990-route-trace-preview.yml'
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./...
+      - run: go vet ./...
+  windows-build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          $env:CGO_ENABLED='0'
+          $env:GOARCH='amd64'
+          $name='JacksCameraVault-v0.7.0-win-x64.exe'
+          go build -trimpath -ldflags='-s -w' -o $name .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x5-vue990-route-trace-windows-x64
+          path: |
+            JacksCameraVault-v0.7.0-win-x64.exe
+            SHA256SUMS.txt
+  publish:
+    needs: windows-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: x5-vue990-route-trace-windows-x64
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          tag=v0.7.0-route-trace.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing immutable research prerelease preserved."
+            exit 0
+          fi
+          gh release create "$tag" JacksCameraVault-v0.7.0-win-x64.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Camera Vault v0.7.0 — Vue990 SDK runtime trace research" --notes "Research-only preview. Option 2 adds an explicitly authorized read-only Vue990 SDK runtime trace that reports allowlisted native call names and protocol-family candidates only, with no raw device IDs, passwords or session strings. Requires external Frida CLI on Windows and a matching Frida server inside LDPlayer, neither installed automatically. Reopen camera feed while tracing to trigger the connection. Standalone authentication or video NOT implemented or verified; stable v0.6.2 unchanged."
