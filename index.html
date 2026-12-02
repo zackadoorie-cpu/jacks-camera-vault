@@ -20,8 +20,16 @@ async function tick(){if(!running||busy)return;busy=true;let id=generation;let s
 function stop(){running=false;generation++;clearTimeout(timer);if(controller)controller.abort();last=0;status('Paused · last frame is not live');controls();}
 async function applyNative(){let r=await fetch('native/config',{method:'POST',headers:{'X-Camera-Vault':'capture','Content-Type':'application/json'},body:JSON.stringify({ip:$('nativeIP').value.trim(),port:Number($('nativePort').value),path:$('nativePath').value.trim(),user:$('nativeUser').value,password:$('nativePass').value,cgi:$('nativeCGI').checked})});if(!r.ok)throw new Error((await r.text()).trim());}
 $('probe').onclick=async()=>{recBusy=true;controls();try{await applyNative();const r=await fetch('native/probe',{headers:{'X-Camera-Vault':'capture'}});$('nativeMsg').textContent=await r.text();}catch(e){$('nativeMsg').textContent=e.message;}finally{recBusy=false;controls();}};
+let vueResearchBusy=false;
+let vueTraceUnsupported=false;
+function vueSetResearchBusy(busy){
+ vueResearchBusy=busy;
+ $('apkInspect').disabled=busy;
+ $('routeTrace').disabled=busy||vueTraceUnsupported;
+}
 $('apkInspect').onclick=async()=>{
- const button=$('apkInspect');button.disabled=true;
+ if(vueResearchBusy)return;
+ vueSetResearchBusy(true);
  $('apkIntelResult').textContent='Inspecting installed Vue990 libraries and SDK symbols…';
  try{
   const r=await fetch('apk/inspect',{method:'POST',headers:{'X-Camera-Vault':'capture'},cache:'no-store'});
@@ -30,22 +38,23 @@ $('apkInspect').onclick=async()=>{
   $('apkIntelResult').textContent='Installed APK components: '+s.apkParts+
    '\nLibraries: '+(s.libraries.join(', ')||'none detected')+
    '\nNative library architectures: '+((s.libraryABIs||[]).join(', ')||'not detected')+
-   '\nVerified ELF exports: '+(s.exportedFunctions.join(', ')||'none visible')+
+   '\nDefined SDK functions in ELF: '+((s.definedSdkSymbols||[]).join(', ')||'none confirmed')+
+   '\nImported SDK functions in ELF: '+((s.importedSdkSymbols||[]).join(', ')||'none confirmed')+
    '\nStatic code markers: '+(s.staticMarkers.join(', ')||'none detected')+
    '\nActual X5 SDK route: '+s.actualSdkRoute+
    '\n'+s.connectionOrder+
    '\n'+s.interpretation;
  }catch(e){$('apkIntelResult').textContent='Inspection unavailable: '+e.message+'\nThe existing camera viewer is unaffected.';}
- finally{button.disabled=false;}
+ finally{vueSetResearchBusy(false);}
 };
 $('routeTrace').onclick=async()=>{
+ if(vueResearchBusy||vueTraceUnsupported)return;
  if(!$('routeOwn').checked){$('routeTraceResult').textContent='Confirm camera ownership before attaching to Vue990.';return;}
- const button=$('routeTrace');
  const panel=$('routeTraceResult');
  const controller=new AbortController();
  let elapsed=0;
  let timedOut=false;
- button.disabled=true;
+ vueSetResearchBusy(true);
  const status=()=>{
   panel.textContent='Trace in progress ('+elapsed+'s)\n'+
    'Reopen the X5 live view in Vue990 to trigger a new connection.\n'+
@@ -69,14 +78,18 @@ $('routeTrace').onclick=async()=>{
    '\nObserved calls:\n'+(events.join('\n')||'No native connection calls were observed in this session')+
    '\n'+report.interpretation;
  }catch(e){
+  if(e.message&&e.message.includes('both native and emulated attachment modes')){
+   vueTraceUnsupported=true;
+  }
   panel.textContent=(timedOut||e.name==='AbortError'
    ? 'TRACE TIMEOUT: the native trace did not return a report. The request has been cancelled. Report this exact message; do not repeat camera or Frida installation tests.'
    : 'TRACE ERROR: '+e.message)+
-   '\nYour camera settings and credentials were not modified.';
+   '\nYour camera settings and credentials were not modified.'+
+   (vueTraceUnsupported?'\nLive tracing is disabled for this session. Use Inspect installed Vue990 SDK for offline analysis.':'');
  }finally{
   clearInterval(ticker);
   clearTimeout(deadline);
-  button.disabled=false;
+  vueSetResearchBusy(false);
  }
 };
 async function xqpRequest(path,config){const response=await fetch(path,{method:'POST',headers:{'X-Camera-Vault':'capture','Content-Type':'application/json'},body:JSON.stringify(config||{})});if(!response.ok)throw new Error((await response.text()).trim());return response.json();}
