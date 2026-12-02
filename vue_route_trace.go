@@ -130,6 +130,10 @@ func (b *bridge)traceVueRoute(ctx context.Context)(vueRouteReport,error){
   }
  }
  if cmd.Process!=nil{_ = cmd.Process.Kill()}
+ // Release the Go stdin copy goroutine before Wait; leaving io.Pipe open
+ // can otherwise deadlock after the Frida process terminates.
+ stdinWriter.Close()
+ stdin.Close()
  _=cmd.Wait()
  select{case <-done:case <-time.After(time.Second):}
  for {
