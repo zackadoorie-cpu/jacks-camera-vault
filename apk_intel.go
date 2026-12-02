@@ -27,6 +27,8 @@ type vueAPKIntel struct{
  Libraries []string `json:"libraries"`
  LibraryABIs []string `json:"libraryABIs"`
  ExportedFunctions []string `json:"exportedFunctions"`
+ DefinedSDKSymbols []string `json:"definedSdkSymbols"`
+ ImportedSDKSymbols []string `json:"importedSdkSymbols"`
  StaticMarkers []string `json:"staticMarkers"`
  ActualSDKRoute string `json:"actualSdkRoute"`
  ConnectionOrder string `json:"connectionOrder"`
@@ -54,10 +56,12 @@ func(r *vueAPKIntel)normalize(){
  r.Libraries=uniqueVueStrings(r.Libraries)
  r.LibraryABIs=uniqueVueStrings(r.LibraryABIs)
  r.ExportedFunctions=uniqueVueStrings(r.ExportedFunctions)
+ r.DefinedSDKSymbols=uniqueVueStrings(r.DefinedSDKSymbols)
+ r.ImportedSDKSymbols=uniqueVueStrings(r.ImportedSDKSymbols)
  r.StaticMarkers=uniqueVueStrings(r.StaticMarkers)
  r.ActualSDKRoute="unresolved"
  r.ConnectionOrder="VE-series reference only: create -> set VUID -> connect(126) -> login -> connect(121) -> stream; NOT verified for this X5"
- r.Interpretation="Static symbols show which SDK routines Vue990 contains, not which engine your X5 uses. The actual primary/secondary internal SDK IDs and account-authorized session arguments still need runtime confirmation. No live traffic was sent."
+ r.Interpretation="ELF definitions indicate code exposed by a native library; undefined ELF symbols are imports, not implementations. Neither proves which engine your X5 selected. Frida attachment is unsupported in this LDPlayer instance; no live camera login or traffic occurred."
 }
 func scanVueZip(reader io.ReaderAt,size int64,report *vueAPKIntel)error{
  if size<1||size>maxVueAPKSize{return errors.New("APK exceeds the safe inspection limit")}
@@ -97,9 +101,22 @@ func scanVueZip(reader io.ReaderAt,size int64,report *vueAPKIntel)error{
   if name=="libOKSMARTPPCS.so"||name=="libobject_jni.so"{
    ef,e:=elf.NewFile(bytes.NewReader(data));if e!=nil{continue}
    syms,e:=ef.DynamicSymbols()
-   if e==nil{for _,s:=range syms{for _,allowed:=range vueExports{
-    if s.Name==allowed{report.ExportedFunctions=append(report.ExportedFunctions,allowed)}
-   }}}
+   if e==nil{
+    for _,sym:=range syms{
+     for _,allowed:=range vueExports{
+      if sym.Name!=allowed{continue}
+      // An ELF undefined symbol is an imported function, NOT a verified
+      // implementation. The previous report conflated these two.
+      // Names and library bases are strictly from local allowlists.
+      if sym.Section==elf.SHN_UNDEF{
+       report.ImportedSDKSymbols=append(report.ImportedSDKSymbols,name+": "+allowed)
+      }else{
+       report.DefinedSDKSymbols=append(report.DefinedSDKSymbols,name+": "+allowed)
+       report.ExportedFunctions=append(report.ExportedFunctions,allowed)
+      }
+     }
+    }
+   }
    ef.Close()
   }
  }
