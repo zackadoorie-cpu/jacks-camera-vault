@@ -25,6 +25,7 @@ type vueAPKIntel struct{
  InstalledPackage string `json:"installedPackage"`
  APKParts int `json:"apkParts"`
  Libraries []string `json:"libraries"`
+ LibraryABIs []string `json:"libraryABIs"`
  ExportedFunctions []string `json:"exportedFunctions"`
  StaticMarkers []string `json:"staticMarkers"`
  ActualSDKRoute string `json:"actualSdkRoute"`
@@ -51,6 +52,7 @@ func uniqueVueStrings(in []string)[]string{
 }
 func(r *vueAPKIntel)normalize(){
  r.Libraries=uniqueVueStrings(r.Libraries)
+ r.LibraryABIs=uniqueVueStrings(r.LibraryABIs)
  r.ExportedFunctions=uniqueVueStrings(r.ExportedFunctions)
  r.StaticMarkers=uniqueVueStrings(r.StaticMarkers)
  r.ActualSDKRoute="unresolved"
@@ -72,6 +74,13 @@ func scanVueZip(reader io.ReaderAt,size int64,report *vueAPKIntel)error{
    switch name{
    case "libOKSMARTPPCS.so","libOKSMARTPLAY.so","libapp.so","libflutter.so","libvdp.so","libobject_jni.so":
     report.Libraries=append(report.Libraries,name)
+    // APK paths such as lib/arm64-v8a/libOKSMARTPPCS.so reveal
+    // native-code ABI, not device identifiers or account information.
+    abi:=path.Base(path.Dir(f.Name))
+    switch abi{
+    case "x86","x86_64","armeabi-v7a","arm64-v8a":
+     report.LibraryABIs=append(report.LibraryABIs,name+" ("+abi+")")
+    }
    }
   }
   relevant:=name=="libOKSMARTPPCS.so"||name=="libapp.so"||name=="libobject_jni.so"||strings.HasSuffix(name,".dex")
