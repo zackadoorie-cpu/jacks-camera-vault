@@ -1,0 +1,31 @@
+name: Android SDK session test
+on:
+  pull_request:
+    paths:
+      - 'android-probe/**'
+      - '.github/workflows/android-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+          accept-android-sdk-licenses: true
+      - name: Install Android build tools
+        run: sdkmanager --install 'platforms;android-34' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+      - name: Build and verify ARM64 test APK
+        run: bash android-probe/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: camera-vault-session-test
+          path: android-probe/build/CameraVault-Session-Test.apk

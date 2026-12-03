@@ -1,0 +1,5 @@
+# Session test 4 — vendor ID resolution
+
+The physical session test 3 created a client but returned connection code 6 before login. The actual Vue990 APK contains the HTTPS base URL vuid.eye4.cn. The related open-source okam-sdk project resolves the user-facing VUID to a transport UID through the same endpoint before creating a client, then binds the VUID. This patch implements that sequence with a bounded HTTPS JSON response, no redirects, and no guessed UID fallback. Clicking Connect Camera sends the entered device ID to the vendor lookup service, not credentials. The result is not logged or persisted. The exact response and the X5 connection are still unverified. No live video or authentication success is claimed.
+
+Source for the lookup pattern: https://github.com/sgaofen/okam-sdk/blob/main/daemon/Daemon.java (fetchUid). No proprietary binaries included. Distinct package ID avoids debug signing conflicts.
